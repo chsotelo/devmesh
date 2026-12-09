@@ -159,6 +159,30 @@ printf 'qr\tPHN2Zz48L3N2Zz4=\n'`)
 	}
 }
 
+// On Android the kernel cannot follow dm's "#!/usr/bin/env bash": the panel must not depend on it.
+func TestDMRunsEvenWhenItsFirstLineCannotBeFollowed(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "dm")
+	script := "#!/no/such/interpreter bash\nprintf 'hub\\t1\\t1.2.3\\n'\n"
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h, err := New(path, nil).Hub(context.Background())
+	if err != nil || !h.Reachable || h.Version != "1.2.3" {
+		t.Errorf("hub = %+v, err = %v", h, err)
+	}
+}
+
+func TestAClientThatCannotRunSaysSo(t *testing.T) {
+	b := New(filepath.Join(t.TempDir(), "missing-dm"), nil)
+	b.r.shell = "" // as on a device without bash in PATH
+	err := b.Refresh(context.Background())
+	var ce *mesh.CommandError
+	if !errors.As(err, &ce) || !strings.Contains(ce.Message, "could not run dm") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestTimeout(t *testing.T) {
 	path, _ := fakeDM(t, `sleep 5`)
 	r := NewRunner(path, nil)

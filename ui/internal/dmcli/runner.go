@@ -30,6 +30,7 @@ var ansiRE = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
 // Runner executes "dm _ui" commands.
 type Runner struct {
 	path  string
+	shell string // bash, when it was found: dm is run as "bash dm ..."
 	lang  func() string
 	reads chan struct{}
 	write sync.Mutex // one change to the mesh at a time
@@ -37,8 +38,23 @@ type Runner struct {
 
 // NewRunner returns a Runner for the dm client at path. lang gives the language the client's
 // sentences should come in ("en", "es").
+//
+// dm is a bash script, and it is run as "bash dm ..." rather than on its own. Its first line
+// names /usr/bin/env, which does not exist on Android: Termux makes such scripts work by
+// patching exec inside programs that load its library, and this program, a static binary,
+// does not. Naming the interpreter works everywhere.
 func NewRunner(path string, lang func() string) *Runner {
-	return &Runner{path: path, lang: lang, reads: make(chan struct{}, readWorkers)}
+	shell, _ := exec.LookPath("bash")
+	return &Runner{path: path, shell: shell, lang: lang, reads: make(chan struct{}, readWorkers)}
+}
+
+// command builds the process for one "dm _ui" call.
+func (r *Runner) command(ctx context.Context, args []string) *exec.Cmd {
+	argv := append([]string{r.path, "_ui"}, args...)
+	if r.shell != "" {
+		return exec.CommandContext(ctx, r.shell, argv...)
+	}
+	return exec.CommandContext(ctx, argv[0], argv[1:]...)
 }
 
 type call struct {
@@ -64,7 +80,7 @@ func (r *Runner) run(ctx context.Context, c call) ([][]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, r.path, append([]string{"_ui"}, c.args...)...)
+	cmd := r.command(ctx, c.args)
 	cmd.Env = r.env()
 	cmd.Stdin = strings.NewReader(c.stdin)
 	stdout := &capped{max: maxOutput}
@@ -76,8 +92,15 @@ func (r *Runner) run(ctx context.Context, c call) ([][]string, error) {
 	if ctx.Err() != nil {
 		return nil, mesh.ErrTimeout
 	}
-	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
+	var exit *exec.ExitError
+	switch {
+	case err == nil, errors.Is(err, exec.ErrWaitDelay):
+	case errors.As(err, &exit):
+		// dm ran and refused: what it wrote is the reason.
 		return nil, &mesh.CommandError{Message: userMessage(stderr.String())}
+	default:
+		// dm did not run at all. Say so, with the system's reason, instead of an empty answer.
+		return nil, &mesh.CommandError{Message: "the panel could not run dm: " + userMessage(err.Error())}
 	}
 	return parseRows(stdout.String()), nil
 }

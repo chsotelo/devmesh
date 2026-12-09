@@ -7,6 +7,16 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-09
+
+### Fixed
+
+- On Android the panel opened but showed "devmesh did not say why" and no devices: it could not
+  run `dm` at all. `dm` starts with `#!/usr/bin/env bash`, a path Android does not have; Termux
+  makes that work only for programs that load its library, and the panel is a static binary.
+  The panel now runs `bash dm ...` everywhere, and a client that cannot be run is reported as
+  such, with the system's reason.
+
 ## [0.15.2] - 2026-12-09
 
 ### Fixed
