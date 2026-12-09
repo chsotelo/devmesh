@@ -61,12 +61,15 @@ ui-dist:
 		GOOS=$${t%-*} GOARCH=$${t#*-} $(UI_BUILD) -o ../client/libexec/dm-ui-$$t ./cmd/dm-ui; \
 	done
 
-# What "make hub" and "make restore" ship: with Go on this machine the bundle carries the panel,
-# without it the bundle is the shell client alone and "dm ui" says the panel is not installed.
+# What "make hub" and "make restore" ship. With Go on this machine the panel is built now.
+# Without Go, binaries already in client/libexec (built elsewhere with "make ui-dist" from the
+# same commit) are shipped as they are; with neither, the bundle is the shell client alone and
+# "dm ui" says the panel is not installed.
 ui-bundle:
 	@if command -v go >/dev/null 2>&1; then $(MAKE) --no-print-directory ui-dist; \
-	else find client/libexec -type f -name 'dm-ui-*' -delete 2>/dev/null; \
-		echo "go not found: the client bundle ships without the web panel (dm ui)"; fi
+	elif ls client/libexec/dm-ui-* >/dev/null 2>&1; then \
+		echo "go not found: shipping the web panel binaries already in client/libexec"; \
+	else echo "go not found: the client bundle ships without the web panel (dm ui)"; fi
 
 # Real end-to-end run in systemd containers (hub 20.04, machines 22.04/24.04). Needs Docker
 # and internet (apt, GitHub releases). ~6 min. KEEP=1 leaves the containers for debugging.
@@ -80,7 +83,7 @@ integration: integration-images
 hub: ui-bundle
 	@test -n "$(HOST)" || { echo "HOST=root@<ip> is required"; exit 2; }
 	bash scripts/sign-dist.sh dist
-	rsync -az --delete -e "$(SSH)" --exclude .git --exclude tests --exclude backups --exclude deploy.local.mk --exclude PLAN-OSS.md ./ "$(HOST):$(REMOTE_SRC)/"
+	rsync -az --delete -e "$(SSH)" --exclude .git --exclude tests --exclude backups --exclude deploy.local.mk --exclude PLAN-OSS.md --exclude ui/bin ./ "$(HOST):$(REMOTE_SRC)/"
 	$(SSH) "$(HOST)" "HUB_HOST='$(HUB_HOST)' ACME_EMAIL='$(ACME_EMAIL)' BACKUP_RECIPIENT='$(BACKUP_RECIPIENT)' bash $(REMOTE_SRC)/server/install-hub.sh"
 
 # Decrypt locally (the hub never has the identity), push the state, rebuild the hub on it.
@@ -89,7 +92,7 @@ restore: ui-bundle
 	bash scripts/sign-dist.sh dist; \
 	umask 077; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	age -d -i "$(AGE_IDENTITY)" -o "$$tmp/state.tar.gz" "$(BACKUP)"; \
-	rsync -az --delete -e "$(SSH)" --exclude .git --exclude tests --exclude backups --exclude deploy.local.mk --exclude PLAN-OSS.md ./ "$(HOST):$(REMOTE_SRC)/"; \
+	rsync -az --delete -e "$(SSH)" --exclude .git --exclude tests --exclude backups --exclude deploy.local.mk --exclude PLAN-OSS.md --exclude ui/bin ./ "$(HOST):$(REMOTE_SRC)/"; \
 	$(SSH) "$(HOST)" "cat > /root/devmesh-state.tar.gz" < "$$tmp/state.tar.gz"; \
 	$(SSH) "$(HOST)" "HUB_HOST='$(HUB_HOST)' ACME_EMAIL='$(ACME_EMAIL)' BACKUP_RECIPIENT='$(BACKUP_RECIPIENT)' bash $(REMOTE_SRC)/server/install-hub.sh --restore /root/devmesh-state.tar.gz && shred -u /root/devmesh-state.tar.gz"
 

@@ -7,6 +7,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-09
+
 ### Added
 
 - `dm ui`: the mesh in a browser tab. Fleet (which machines are on, wake, suspend, power off),
