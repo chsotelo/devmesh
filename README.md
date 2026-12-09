@@ -154,8 +154,10 @@ revokes that device's Herdr keys on the machines that are online.
 ## Web panel
 
 The mesh in a browser tab: which machines are on, wake, suspend and power off, doors into
-phones, ports, devices and approvals. It covers devmesh itself; terminals and agents stay
-with Herdr.
+phones, ports, devices and approvals, and files sent to a machine (on Android, straight from
+the share sheet). A machine or an agent can knock on a phone's door (`dm knock tablet 20m
+why`): the phone shows the request and one tap lets that machine in, alone. It covers devmesh
+itself; terminals and agents stay with Herdr.
 
 ```
 http://devmesh.localhost:7373

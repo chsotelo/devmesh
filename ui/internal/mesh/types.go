@@ -96,6 +96,16 @@ type Door struct {
 	Device   string
 	State    string
 	ClosesAt time.Time // zero when unknown
+	Guests   []string  // the machines an open door lets in (known on the device itself)
+}
+
+// Knock is a machine asking to be let into this device. It is listed only after the machine's
+// signature on it was checked against the approver-signed keys.
+type Knock struct {
+	From     string
+	Duration string // how long it asks for: "20m", "2h"
+	At       time.Time
+	Reason   string
 }
 
 // Port is a listening TCP port on a machine.
@@ -173,6 +183,21 @@ const (
 	NotifyUnavailable = "unavailable"
 )
 
+// How this device gets a newer devmesh.
+const (
+	UpdateAuto   = "auto"   // the panel installs it by itself (signed bundles only)
+	UpdateManual = "manual" // the user starts it
+	UpdateSystem = "system" // the system does (a Linux machine's timer)
+)
+
+// Update is the version this device runs and the one the hub offers.
+type Update struct {
+	Current   string
+	Available string // empty when the hub did not answer
+	Newer     bool   // Available is newer than Current
+	Mode      string
+}
+
 // Backend reads and changes the mesh. Every argument is validated by the caller with the
 // Valid* functions of this package, and again by the implementation.
 type Backend interface {
@@ -185,6 +210,13 @@ type Backend interface {
 	Doors(ctx context.Context) (Doors, error)
 	OpenDoor(ctx context.Context, duration string) error
 	CloseDoor(ctx context.Context) error
+	// Knocks lists who asks to be let into this device. token names the list already seen
+	// ("" for none): with one, the answer is held until the list changes, for a while.
+	Knocks(ctx context.Context, token string) (knocks []Knock, next string, err error)
+	// AnswerKnock lets a knocking machine in (the door opens for it alone) or turns it away.
+	AnswerKnock(ctx context.Context, from string, accept bool) error
+	// SendKnock asks a phone or tablet to let this machine in.
+	SendKnock(ctx context.Context, device, duration, reason string) error
 
 	Ports(ctx context.Context, host string) ([]Port, error)
 	Forwards(ctx context.Context) ([]Forward, error)
@@ -200,4 +232,9 @@ type Backend interface {
 
 	Notify(ctx context.Context, action string) (string, error)
 	Refresh(ctx context.Context) error
+	// SendFiles copies local files into a machine's inbox and returns that folder.
+	SendFiles(ctx context.Context, host string, paths []string) (folder string, err error)
+	UpdateInfo(ctx context.Context) (Update, error)
+	// StartUpdate installs the hub's client in the background; the installer restarts the panel.
+	StartUpdate(ctx context.Context) error
 }

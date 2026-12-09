@@ -1,0 +1,74 @@
+{{define "content"}}
+<header class="page-head">
+  <div>
+    <h1 class="page-head__title">{{.T "send.title"}}</h1>
+    <p class="page-head__lead">{{.T "send.lead"}}</p>
+  </div>
+</header>
+
+{{if .Done}}
+<p class="notice notice--success" role="status"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>{{.T "send.done" .DoneN .Done}}{{if .Folder}} <code class="code">{{.Folder}}</code>{{end}}</span></p>
+{{end}}
+{{if .Missing}}
+<p class="notice"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span>{{.T "send.gone"}}</span></p>
+{{end}}
+
+{{if .Files}}
+<section class="section" aria-labelledby="send-what">
+  <header class="section__head">
+    <h2 class="section__title" id="send-what">{{.T "send.what"}}</h2>
+    <span class="count">{{len .Files}}</span>
+    <span class="section__aside help help--inline">{{.Total}}</span>
+  </header>
+  <ul class="list">
+    {{range .Files}}
+    <li class="list__row">
+      <span class="list__icon" aria-hidden="true"><svg class="icon"><use href="#i-file"/></svg></span>
+      <div class="list__main"><p class="list__title list__title--clip">{{.Name}}</p></div>
+      <div class="list__end"><span class="help help--inline">{{.Size}}</span></div>
+    </li>
+    {{end}}
+  </ul>
+</section>
+
+<section class="section" aria-labelledby="send-where">
+  <header class="section__head"><h2 class="section__title" id="send-where">{{.T "send.where"}}</h2></header>
+  {{if .Machines}}
+  <div class="send-targets">
+    {{range .Machines}}
+    <button class="btn btn--large send-target" type="button" data-action="/api/send" data-f-id="{{$.ID}}" data-f-host="{{.Name}}" data-state="{{.State}}" {{if .Colour}}data-colour="{{.Colour}}"{{end}}>
+      <svg class="icon" aria-hidden="true"><use href="#i-laptop"/></svg>
+      <span class="send-target__name">{{.Name}}</span>
+      <span class="pill pill--{{.State}}">{{$.T (print "state." .State)}}</span>
+    </button>
+    {{end}}
+  </div>
+  <p class="help">{{.T "send.where_help"}}</p>
+  {{else}}
+  <p class="notice"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span>{{.T "send.no_machines"}}</span></p>
+  {{end}}
+  <div class="row">
+    <button class="btn btn--ghost" type="button" data-action="/api/send/drop" data-f-id="{{.ID}}">{{.T "send.drop"}}</button>
+  </div>
+</section>
+{{else}}
+<section class="section" aria-labelledby="send-pick">
+  <header class="section__head"><h2 class="section__title" id="send-pick">{{.T "send.pick"}}</h2></header>
+  <form class="card card--pad stack" method="post" action="/share" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">
+      <span class="field__label">{{.T "send.pick_label"}}</span>
+      <input class="input input--file" type="file" name="files" multiple required>
+    </label>
+    <div class="row">
+      <button class="btn btn--primary" type="submit">
+        <svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>{{.T "send.next"}}
+      </button>
+    </div>
+  </form>
+  {{if eq .Self.Kind "phone"}}<p class="help">{{.T "send.share_hint"}}</p>{{end}}
+</section>
+{{end}}
+{{end}}
+
+{{define "dialogs"}}{{end}}

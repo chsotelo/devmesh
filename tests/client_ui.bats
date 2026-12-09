@@ -202,21 +202,21 @@ make_approver() {
   DM_KIND=machine run dm_ui_api doors
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "doors${T}visitor${T}0${T}-" ]
-  [ "${lines[1]}" = "door${T}tablet${T}unavailable${T}0" ]
+  [ "${lines[1]}" = "door${T}tablet${T}unavailable${T}0${T}-" ]
   ! grep -q 'tablet-door' "$STUB_LOG"
   mkdir -p "$HOME/.ssh/config.d"
   printf 'Host tablet-door\n  HostName 10.73.0.4\n' >"$HOME/.ssh/config.d/devmesh-door"
   run dm_ui_api doors
-  [ "${lines[1]}" = "door${T}tablet${T}open${T}0" ]
+  [ "${lines[1]}" = "door${T}tablet${T}open${T}0${T}-" ]
   STUB_SSH_DOWN=tablet-door run dm_ui_api doors
-  [ "${lines[1]}" = "door${T}tablet${T}closed${T}0" ]
+  [ "${lines[1]}" = "door${T}tablet${T}closed${T}0${T}-" ]
 }
 
 @test "_ui doors: a phone in open mode cannot open its door, and says why" {
   DM_DOOR_ANY_PLATFORM=1 run dm_ui_api doors
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "doors${T}host${T}0${T}open-mode" ]
-  [ "${lines[1]}" = "door${T}tablet${T}closed${T}0" ]
+  [ "${lines[1]}" = "door${T}tablet${T}closed${T}0${T}-" ]
   DM_DOOR_ANY_PLATFORM=1 run dm_ui_api door-open 12h
   [ "$status" -ne 0 ]
 }
@@ -309,4 +309,69 @@ make_approver() {
   [ -x "$HOME/.termux/boot/devmesh-ui" ]
   grep -qx "exec $prefix/bin/dm ui start" "$HOME/.termux/boot/devmesh-ui"
   [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "dm ui stop"$'\n'"dm ui start" ]
+}
+
+@test "service: a Termux install makes Share > Termux open the panel, and keeps the user's own scripts" {
+  local prefix="$BATS_TEST_TMPDIR/usr"
+  mkdir -p "$prefix/bin" "$prefix/share/devmesh/libexec" "$HOME/bin"
+  export DM_DIST_DIR="$REPO/client" PREFIX="$prefix"
+  # shellcheck source=/dev/null
+  source "$REPO/client/lib/bootstrap_termux.sh"
+  printf '#!/bin/sh\necho mine\n' >"$HOME/bin/termux-url-opener"
+  # Without the panel there is nothing to open.
+  termux_share_hooks
+  [ ! -e "$HOME/bin/termux-file-editor" ]
+  printf '#!/bin/sh\n' >"$prefix/share/devmesh/libexec/dm-ui"
+  chmod +x "$prefix/share/devmesh/libexec/dm-ui"
+  termux_share_hooks
+  [ -x "$HOME/bin/termux-file-editor" ]
+  grep -qx "exec $prefix/bin/dm share \"\$@\"" "$HOME/bin/termux-file-editor"
+  [ "$(sed -n 2p "$HOME/bin/termux-url-opener")" = "echo mine" ]
+  # Its own script is refreshed, and removed again when the panel goes away.
+  termux_share_hooks
+  rm "$prefix/share/devmesh/libexec/dm-ui"
+  termux_share_hooks
+  [ ! -e "$HOME/bin/termux-file-editor" ]
+  [ -e "$HOME/bin/termux-url-opener" ]
+}
+
+@test "_ui send: files go to the machine's inbox, and only real files of a known machine" {
+  ssh_reply lap "dm _dest inbox" "/home/dev/devmesh-inbox"
+  printf 'x' >"$BATS_TEST_TMPDIR/a.txt"
+  ln -s "$BATS_TEST_TMPDIR/a.txt" "$BATS_TEST_TMPDIR/link.txt"
+  dm_scp() { printf 'scp %s %s %s\n' "$@" >>"$STUB_LOG"; }
+  run dm_ui_api send lap "$BATS_TEST_TMPDIR/a.txt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "sent${T}lap${T}/home/dev/devmesh-inbox${T}1" ]
+  grep -q "^scp lap $BATS_TEST_TMPDIR/a.txt @HOST@:/home/dev/devmesh-inbox/$" "$STUB_LOG"
+  for bad in "$BATS_TEST_TMPDIR/link.txt" "$BATS_TEST_TMPDIR/nope" relative.txt "$BATS_TEST_TMPDIR"; do
+    run dm_ui_api send lap "$bad"
+    [ "$status" -ne 0 ]
+  done
+  run dm_ui_api send tablet "$BATS_TEST_TMPDIR/a.txt"
+  [ "$status" -ne 0 ]
+  run dm_ui_api send lap
+  [ "$status" -ne 0 ]
+}
+
+@test "_ui update-check: what this device runs, what the hub offers, and who installs it" {
+  mkdir -p "$BATS_TEST_TMPDIR/share"
+  printf '1.2.3\n' >"$BATS_TEST_TMPDIR/share/VERSION"
+  dm_share_dir() { printf '%s\n' "$BATS_TEST_TMPDIR/share"; }
+  ssh_reply hub-admin version "99.0.0"$'\n'
+  run dm_ui_api update-check
+  [ "$output" = "update${T}1.2.3${T}99.0.0${T}1${T}system" ]
+  dm_platform() { printf 'termux\n'; }
+  run dm_ui_api update-check
+  [[ $output == *"${T}1${T}manual" ]]
+  make_approver
+  DM_TRUST=signed run dm_ui_api update-check
+  [[ $output == *"${T}1${T}auto" ]]
+  DM_TRUST=signed DM_AUTO_UPDATE=0 run dm_ui_api update-check
+  [[ $output == *"${T}1${T}manual" ]]
+  ssh_reply hub-admin version "1.2.3"$'\n'
+  run dm_ui_api update-check
+  [[ $output == *"${T}0${T}"* ]]
+  STUB_SSH_DOWN=hub-admin run dm_ui_api update-check
+  [[ $output == "update${T}1.2.3${T}-${T}0${T}"* ]]
 }

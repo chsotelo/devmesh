@@ -103,10 +103,11 @@ dm_ui_power() {
 }
 
 # doors: role(host|visitor) can_open(0|1) why      then one "door" row per door:
-# door: device state(open|closed|unavailable) closes_at(epoch, 0 when unknown)
+# door: device state(open|closed|unavailable) closes_at(epoch, 0 when unknown) guests
+# guests: the machines an open door lets in, comma-separated (only the host knows).
 # A phone or tablet is the host of its own door; a machine is a visitor of everyone's.
 dm_ui_doors() {
-  local name state until=0 can=1 why="" tmp
+  local name state until=0 can=1 why="" tmp guests=""
   if [[ $(dm_platform) == termux || -n ${DM_DOOR_ANY_PLATFORM:-} ]]; then
     if ! dm_ui_signed; then
       can=0 why=open-mode
@@ -118,9 +119,10 @@ dm_ui_doors() {
       state=open
       until=$(cat "$(dm_door_dir)/until" 2>/dev/null) || until=0
       [[ $until =~ ^[0-9]+$ ]] || until=0
+      guests=$(dm_door_guests)
     fi
     dm_ui_row doors host "$can" "$why"
-    dm_ui_row door "${DM_NAME:-}" "$state" "$until"
+    dm_ui_row door "${DM_NAME:-}" "$state" "$until" "$guests"
     return 0
   fi
   dm_ui_row doors visitor 0 ""
@@ -141,7 +143,7 @@ dm_ui_doors() {
   done
   wait
   for name in $(dm_hosts phone | cut -f1); do
-    dm_ui_row door "$name" "$(cat "$tmp/$name" 2>/dev/null || printf 'closed')" 0
+    dm_ui_row door "$name" "$(cat "$tmp/$name" 2>/dev/null || printf 'closed')" 0 ""
   done
   rm -rf "${tmp:?}"
 }
@@ -156,6 +158,58 @@ dm_ui_door_open() {
 dm_ui_door_close() {
   dm_door_close </dev/null >/dev/null 2>&1
   dm_ui_row ok door close
+}
+
+# knocks [wait TOKEN] — on a phone or tablet: who asks to be let in.
+# token: n (what "wait" waits on)   knock: machine time asked_at(epoch) reason
+# Only knocks whose signature checks out are listed. With "wait TOKEN" the answer is held by
+# the hub until the list is no longer the one TOKEN names.
+dm_ui_knocks() {
+  local a b c d
+  [[ $# -eq 0 || ($# -eq 2 && $1 == wait && $2 =~ ^[0-9]{1,12}$) ]] || dm_die "usage: dm _ui knocks [wait TOKEN]"
+  if [[ $(dm_platform) != termux && -z ${DM_DOOR_ANY_PLATFORM:-} ]]; then
+    dm_ui_row token 0
+    return 0
+  fi
+  dm_hosts >/dev/null
+  while IFS=$'\t' read -r a b c d; do
+    if [[ $a == token ]]; then dm_ui_row token "$b"; else dm_ui_row knock "$a" "$b" "$c" "$d"; fi
+  done < <(dm_knock_list "$@" || printf 'token\t0\n')
+}
+
+# knock-answer MACHINE yes|no
+dm_ui_knock_answer() {
+  dm_hosts >/dev/null
+  dm_knock_answer "${1:-}" "${2:-}" </dev/null >/dev/null
+  dm_ui_row ok knock "${1:-}" "${2:-}"
+}
+
+# knock DEVICE TIME [REASON...] — from a machine; does not wait for the answer.
+dm_ui_knock() {
+  local device=${1:-} dur=${2:-}
+  dm_ui_host "$device" phone
+  shift 2 || true
+  dm_knock_send "$device" "$dur" "$(dm_knock_reason "$*")"
+  dm_ui_row ok knock "$device" "$dur"
+}
+
+# send HOST FILE... — copies files into the machine's inbox (~/devmesh-inbox).
+# sent: machine folder count
+dm_ui_send() {
+  local host=${1:-} dest f n=0
+  dm_ui_host "$host" machine
+  shift
+  (($# >= 1 && $# <= 50)) || dm_die "usage: dm _ui send HOST FILE..."
+  for f in "$@"; do
+    [[ $f == /* && -f $f && ! -L $f ]] || dm_die "not a file: ${f##*/}"
+  done
+  dest=$(dm_run "$host" dm _dest inbox </dev/null) || dm_die "$host is unreachable"
+  [[ $dest =~ ^/[A-Za-z0-9._/@+-]+$ ]] || dm_die "unexpected answer from $host"
+  for f in "$@"; do
+    dm_scp "$host" "$f" "@HOST@:$dest/" </dev/null || dm_die "could not copy ${f##*/} to $host"
+    n=$((n + 1))
+  done
+  dm_ui_row sent "$host" "$dest" "$n"
 }
 
 # port: number process   (listening TCP ports of a machine)
@@ -320,6 +374,24 @@ dm_ui_notify() {
   dm_ui_row notify "${out%% *}"
 }
 
+# update: current available(- when the hub did not answer) newer(0|1) mode(auto|manual|system)
+# auto: the panel installs a newer client by itself (signed mode only: the bundle is verified
+# against this device's approvers). manual: the user starts it. system: a Linux machine, which
+# updates through its own timer (devmesh-update.timer) because installing needs root.
+dm_ui_update_check() {
+  local cur remote newer=0 mode=manual
+  cur=$(dm_version)
+  remote=$(ssh -n "${DM_SSH_PROBE[@]}" hub-admin version 2>/dev/null | head -n1) || remote=""
+  [[ $remote =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || remote=""
+  if [[ -n $remote ]] && dm_newer "$remote" "$cur"; then newer=1; fi
+  if [[ $(dm_platform) == linux ]]; then
+    mode=system
+  elif [[ ${DM_AUTO_UPDATE:-1} == 1 ]] && dm_ui_signed; then
+    mode=auto
+  fi
+  dm_ui_row update "$cur" "$remote" "$newer" "$mode"
+}
+
 dm_ui_api() {
   local verb=${1:-}
   shift || true
@@ -332,6 +404,10 @@ dm_ui_api() {
     doors) dm_ui_doors ;;
     door-open) dm_ui_door_open "$@" ;;
     door-close) dm_ui_door_close ;;
+    send) dm_ui_send "$@" ;;
+    knocks) dm_ui_knocks "$@" ;;
+    knock-answer) dm_ui_knock_answer "$@" ;;
+    knock) dm_ui_knock "$@" ;;
     ports) dm_ui_ports "$@" ;;
     forwards) dm_ui_forwards ;;
     forward) dm_ui_forward "$@" ;;
@@ -343,6 +419,7 @@ dm_ui_api() {
     invite) dm_ui_invite "$@" ;;
     remove) dm_ui_remove "$@" ;;
     notify) dm_ui_notify "$@" ;;
+    update-check) dm_ui_update_check ;;
     refresh)
       dm_refresh >/dev/null
       dm_ui_row ok refresh
@@ -369,6 +446,7 @@ dm_ui_bin() {
 # dm ui [link|status|start|stop|serve] — the panel listens on this device only and runs "dm" as
 # you. The system keeps it running (systemd, launchd, or the Termux shell); "dm ui" opens it in
 # the browser already signed in.
+# "dm share FILE..." (what the Android share sheet runs through Termux) is "dm ui share".
 dm_ui() {
   local bin
   bin=$(dm_ui_bin) || dm_die "the web panel is not installed on this device (from a checkout: make ui)"

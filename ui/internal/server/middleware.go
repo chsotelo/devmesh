@@ -119,7 +119,9 @@ func (s *Server) page(next http.HandlerFunc) http.Handler {
 			return
 		}
 		s.current.Store(s.langOf(r))
-		next(w, withSession(r, id))
+		r = withSession(r, id)
+		next(w, r)
+		s.warm(r)
 	})
 }
 

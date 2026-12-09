@@ -76,9 +76,12 @@ type Service struct {
 	now func() time.Time
 	sem chan struct{}
 
+	first sync.Mutex // held while something is read for the very first time
+
 	mu       sync.Mutex
 	self     mesh.Self
 	selfAt   time.Time
+	selfBusy bool
 	hub      mesh.Hub
 	hubAt    time.Time
 	hubKnown bool
@@ -111,10 +114,24 @@ func (s *Service) background(f func(ctx context.Context)) {
 	}()
 }
 
-// Self returns the identity of this device (read once, then refreshed now and then).
+// Self returns the identity of this device. Only the first question waits: after that the
+// last answer is returned at once, and asked again in the background when it is old.
 func (s *Service) Self(ctx context.Context) (mesh.Self, error) {
 	s.mu.Lock()
-	if !s.selfAt.IsZero() && s.now().Sub(s.selfAt) < slowTTL {
+	if !s.selfAt.IsZero() {
+		if s.now().Sub(s.selfAt) >= slowTTL && !s.selfBusy {
+			s.selfBusy = true
+			s.background(s.loadSelf)
+		}
+		defer s.mu.Unlock()
+		return s.self, nil
+	}
+	s.mu.Unlock()
+	// The first question is asked once, whoever arrives while it is on its way waits for it.
+	s.first.Lock()
+	defer s.first.Unlock()
+	s.mu.Lock()
+	if !s.selfAt.IsZero() {
 		defer s.mu.Unlock()
 		return s.self, nil
 	}
@@ -129,6 +146,18 @@ func (s *Service) Self(ctx context.Context) (mesh.Self, error) {
 	return self, nil
 }
 
+func (s *Service) loadSelf(ctx context.Context) {
+	self, err := s.b.Self(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.selfBusy = false
+	if err == nil {
+		s.self = self
+	}
+	// A failure keeps the old answer and waits a full turn before asking again.
+	s.selfAt = s.now()
+}
+
 // View returns what is known now and starts asking for whatever is old.
 func (s *Service) View(ctx context.Context) View {
 	self, selfErr := s.Self(ctx)
@@ -137,8 +166,16 @@ func (s *Service) View(ctx context.Context) View {
 	first := s.devAt.IsZero() && s.devErr == nil
 	s.mu.Unlock()
 	if first {
-		// The list is a local file: the first page waits for it instead of showing nothing.
-		s.loadDevices(ctx)
+		// The list is a local file: the first page waits for it instead of showing nothing
+		// (once: a second page that arrives meanwhile waits for the same read).
+		s.first.Lock()
+		s.mu.Lock()
+		first = s.devAt.IsZero() && s.devErr == nil
+		s.mu.Unlock()
+		if first {
+			s.loadDevices(ctx)
+		}
+		s.first.Unlock()
 	}
 
 	s.mu.Lock()
@@ -239,7 +276,10 @@ func (s *Service) ForgetAll() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.devAt = time.Unix(1, 0) // old, but not "never read": the next View refreshes in the background
-	s.hubAt, s.selfAt = time.Time{}, time.Time{}
+	s.hubAt = time.Time{}
+	if !s.selfAt.IsZero() {
+		s.selfAt = time.Unix(1, 0)
+	}
 	for _, e := range s.status {
 		e.at = time.Time{}
 	}

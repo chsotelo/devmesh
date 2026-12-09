@@ -50,8 +50,27 @@ termux_install_client() {
 # Android has no service manager for Termux, so the web panel (dm ui) is started from the two
 # places that exist: every new Termux shell (shell/devmesh.sh) and, where the Termux:Boot app is
 # installed, the device's boot. After an install or update the running panel is replaced now.
+# Android's share sheet: "Share > Termux" hands a file to ~/bin/termux-file-editor, and a link
+# or a text to ~/bin/termux-url-opener. devmesh puts its own there, so that what is shared opens
+# the panel ready to be sent to a machine (dm share). A script the user wrote is never touched.
+termux_share_hooks() {
+  local f mark='# Written by devmesh (dm share). Delete this file to turn it off.'
+  for f in termux-file-editor termux-url-opener; do
+    f="$HOME/bin/$f"
+    if [[ -e $f ]] && ! grep -qF '# Written by devmesh (dm share)' "$f" 2>/dev/null; then continue; fi
+    if [[ ! -x $TX_PREFIX/share/devmesh/libexec/dm-ui ]]; then
+      rm -f "$f"
+      continue
+    fi
+    install -d "$HOME/bin"
+    printf '#!%s/bin/sh\n%s\nexec %s/bin/dm share "$@"\n' "$TX_PREFIX" "$mark" "$TX_PREFIX" >"$f"
+    chmod 0700 "$f"
+  done
+}
+
 termux_ui_start() {
   local boot="$HOME/.termux/boot"
+  termux_share_hooks
   [[ -x $TX_PREFIX/share/devmesh/libexec/dm-ui ]] || {
     rm -f "$boot/devmesh-ui"
     return 0

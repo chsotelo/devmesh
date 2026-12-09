@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/chsotelo/devmesh/ui/internal/fleet"
@@ -182,6 +183,7 @@ type doorRow struct {
 	StateLabel string
 	ClosesAt   int64 // unix seconds, 0 when unknown
 	Command    string
+	Guests     string // who an open door lets in, as a sentence part: "laptop, mac"
 }
 
 type doorsView struct {
@@ -214,6 +216,7 @@ func (s *Server) doorsView(p Page, d mesh.Doors, err error) doorsView {
 		if !door.ClosesAt.IsZero() {
 			row.ClosesAt = door.ClosesAt.Unix()
 		}
+		row.Guests = strings.Join(door.Guests, ", ")
 		if out.IsHost && door.Device == p.Self.Name {
 			out.Own = row
 			continue
@@ -284,8 +287,9 @@ type deviceRow struct {
 
 type devicesView struct {
 	Page
-	Devices []deviceRow
-	Err     string
+	Devices   []deviceRow
+	Approvals approvalsView
+	Err       string
 }
 
 type pendingRow struct {
@@ -330,9 +334,20 @@ type sessionRow struct {
 	Current  bool
 }
 
+type updateView struct {
+	Known     bool
+	Current   string
+	Available string
+	Newer     bool
+	Mode      string
+	CanStart  bool
+	Last      string // the sentence about the last update this device made by itself
+}
+
 type settingsView struct {
 	Page
 	Loaded   bool
+	Update   updateView
 	Hub      hubChip
 	HubVer   string
 	Firewall mesh.Firewall

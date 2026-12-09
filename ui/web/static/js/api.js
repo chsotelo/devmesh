@@ -36,7 +36,10 @@ export async function post(url, body) {
   }
 }
 
-/** Fetches a fragment of HTML. Returns null when there is nothing new to show. */
+/**
+ * Fetches a fragment of HTML. Returns null when there is nothing to show, else the HTML and
+ * whether the server is asking again for what it holds (so it is worth looking again soon).
+ */
 export async function fragment(url) {
   let response;
   try {
@@ -55,5 +58,9 @@ export async function fragment(url) {
   if (!response.ok) {
     return null;
   }
-  return response.text();
+  return {
+    html: await response.text(),
+    refreshing: response.headers.has("X-DM-Refreshing"),
+    version: response.headers.get("X-DM-Version") ?? "",
+  };
 }

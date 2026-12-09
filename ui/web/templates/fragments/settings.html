@@ -17,6 +17,30 @@
   </div>
 </section>
 
+<section class="section" aria-labelledby="settings-update">
+  <header class="section__head">
+    <h2 class="section__title" id="settings-update">{{.T "update.title"}}</h2>
+    {{if .Update.Known}}
+    <span class="pill pill--{{if .Update.Newer}}checking{{else if .Update.Available}}on{{else}}off{{end}} section__aside">{{if .Update.Newer}}{{.T "update.newer"}}{{else if .Update.Available}}{{.T "update.uptodate"}}{{else}}{{.T "update.unknown"}}{{end}}</span>
+    {{end}}
+  </header>
+  <div class="card card--pad stack">
+    <dl class="facts facts--wide">
+      <div class="facts__row"><dt>{{.T "update.current"}}</dt><dd>devmesh {{.Update.Current}}</dd></div>
+      {{if .Update.Available}}<div class="facts__row"><dt>{{.T "update.available"}}</dt><dd>devmesh {{.Update.Available}}</dd></div>{{end}}
+    </dl>
+    {{if .Update.Mode}}<p class="card__text">{{.T (print "update.mode." .Update.Mode)}}</p>{{end}}
+    {{if .Update.Last}}<p class="help help--inline">{{.Update.Last}}</p>{{end}}
+    {{if .Update.CanStart}}
+    <div class="row">
+      <button class="btn btn--primary" type="button" data-action="/api/update">
+        <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>{{.T "update.now"}}
+      </button>
+    </div>
+    {{end}}
+  </div>
+</section>
+
 {{if ne .Notify "unavailable"}}
 <section class="section" aria-labelledby="settings-notify">
   <header class="section__head">

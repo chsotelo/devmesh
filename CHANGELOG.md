@@ -7,6 +7,43 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-09
+
+### Added
+
+- **Knocking on a door (`dm knock`).** A phone's door used to be opened ahead of time, by
+  guessing that a machine would need it. Now the machine asks: `dm knock tablet 20m need the
+  screenshots` (or the Knock button of the panel). The device shows who asks, for how long and
+  why; one tap lets that machine in, and only that machine, for that time. The command waits
+  for the answer, so an agent can knock and go on when it is let in. The request is signed with
+  the machine's own key and checked on the device against the approver-signed bundle before
+  anything is shown; the hub only carries it and pushes a notification that opens the panel.
+- `dm door open [time] --only <machine>` opens a door for one machine instead of all of them,
+  and the panel says who an open door lets in.
+- **Sending files from the panel.** A Send page: pick files, then tap the machine; they land in
+  its `~/devmesh-inbox`. On Android the installed panel is a share target, and `Share > Termux`
+  does the same (`dm share <file>`): what you share from any app arrives on that page ready to
+  send. Links and text shared that way travel as a small text file.
+- **Phones and Macs update by themselves again.** The panel, which is always running, asks the
+  hub every 30 minutes and installs a newer client when the device is in signed mode (the
+  bundle is verified against its approvers first). Settings shows the version, what the hub
+  offers, and an "Update now" button where the update is not automatic. A page left open
+  reloads itself when the panel under it was updated.
+
+### Changed
+
+- **The panel answers in milliseconds.** Every page is drawn from the last answer the panel
+  got from `dm` and that answer is refreshed in the background, instead of each page waiting
+  for commands that take a second or more on a phone. What an action changes is shown at once.
+  Stylesheets and scripts are served under a fingerprinted address the browser keeps for good,
+  instead of being re-checked on every page.
+- On a tablet held upright the device cards use two columns.
+
+### Fixed
+
+- Since 0.13 nothing updated a Mac or a phone automatically (the update ran when the old
+  workspace opened, and that went away with it); the documentation still said it did.
+
 ## [0.15.4] - 2026-12-09
 
 ### Fixed

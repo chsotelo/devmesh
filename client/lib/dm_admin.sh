@@ -203,11 +203,15 @@ dm go [machine] [name]  plain terminal (tmux, default "main"); fallback when Her
                         reachable. Path A, falls back to B
 dm send [file]          send a file to a machine (~/devmesh-inbox or a project)
 dm fetch                bring a file from a machine's inbox/outbox
+dm share <file>...      pick the machine in the panel (on Android: Share > Termux does this)
 dm port [stop]          preview a machine's dev server here (http://localhost:<port>)
 dm mesh                 what this machine exposes on the mesh (Linux) + how to open a port
 dm door open [30m|2h] | close | status
                         phone/tablet: let your machines in for a while (ssh <device>-door
                         from a machine); on a machine: which doors are open
+dm knock <phone> [20m] [why]
+                        machine: ask to be let into a phone; its owner answers there with
+                        one tap and the door opens for this machine only
 
 Herdr mobile app
 dm herdr allow <device> <ssh-public-key>

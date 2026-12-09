@@ -48,7 +48,7 @@ func newPanel(t *testing.T, kind string) *panel {
 	}
 	srv, err := New(Options{
 		Backend: demo.New(kind).Instant(), Secret: secret, Sessions: sessions, Audit: audit.Open(dir),
-		Port: 7373, Demo: true, Version: "test", Lang: "en", Log: log.New(io.Discard, "", 0),
+		Port: 7373, Demo: true, Version: "test", StateDir: dir, Lang: "en", Log: log.New(io.Discard, "", 0),
 	})
 	if err != nil {
 		t.Fatal(err)

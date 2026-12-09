@@ -20,6 +20,7 @@
   </header>
   {{if eq .Own.State "open"}}
   <p class="door__text">{{.T "doors.open_text" .Own.Command}}</p>
+  {{if .Own.Guests}}<p class="door__text door__guests">{{.T "doors.guests" .Own.Guests}}</p>{{end}}
   <div class="door__actions">
     <button class="btn btn--danger" type="button" data-action="/api/door/close">
       <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>{{.T "doors.close"}}
@@ -65,6 +66,11 @@
       </div>
       <div class="list__end">
         <span class="pill pill--{{if eq .State "open"}}on{{else}}off{{end}}">{{.StateLabel}}</span>
+        {{if eq .State "closed"}}
+        <button class="btn btn--small" type="button" data-open-dialog="dialog-knock" data-fill-device="{{.Device}}">
+          <svg class="icon" aria-hidden="true"><use href="#i-door"/></svg>{{$.T "knock.action"}}
+        </button>
+        {{end}}
         {{if eq .State "open"}}
         <button class="btn btn--ghost btn--icon" type="button" data-copy="{{.Command}}" aria-label="{{$.T "action.copy"}}">
           <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>

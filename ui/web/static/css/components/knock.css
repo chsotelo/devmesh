@@ -1,0 +1,70 @@
+/* A machine asking to be let in: the one thing on the page that wants an answer. */
+.knocks:empty {
+  display: none;
+}
+
+.knocks {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.knock {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+  padding: var(--space-4);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.knock__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--device) 16%, transparent);
+  color: var(--device-ink);
+}
+
+.knock__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.knock__text {
+  margin: var(--space-1) 0 0;
+}
+
+.knock__note {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.knock__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.knock__actions .btn--primary {
+  flex: 1 1 12rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .knock {
+    animation: knock-in 260ms ease-out;
+  }
+
+  @keyframes knock-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+}

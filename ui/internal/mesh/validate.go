@@ -8,6 +8,7 @@ import (
 var (
 	nameRE     = regexp.MustCompile(`^[a-z][a-z0-9-]{0,15}$`)
 	lanRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,15}$`)
+	tokenRE    = regexp.MustCompile(`^[0-9]{1,12}$`)
 	durationRE = regexp.MustCompile(`^([0-9]{1,3})([mh])$`)
 	// The last 16 characters of an OpenSSH SHA256 fingerprint (unpadded base64).
 	codeRE = regexp.MustCompile(`^[A-Za-z0-9+/]{16}$`)
@@ -47,21 +48,45 @@ func ValidPowerAction(s string) bool {
 }
 
 // ValidDuration reports whether s is a door time such as "30m" or "2h", one minute to four hours.
-func ValidDuration(s string) bool {
+func ValidDuration(s string) bool { return DurationSeconds(s) > 0 }
+
+// DurationSeconds is a door time in seconds, or 0 when s is not a valid one.
+func DurationSeconds(s string) int {
 	m := durationRE.FindStringSubmatch(s)
 	if m == nil {
-		return false
+		return 0
 	}
 	n, err := strconv.Atoi(m[1])
 	if err != nil {
-		return false
+		return 0
 	}
 	secs := n * 60
 	if m[2] == "h" {
 		secs = n * 3600
 	}
-	return secs >= 60 && secs <= MaxDoorSeconds
+	if secs < 60 || secs > MaxDoorSeconds {
+		return 0
+	}
+	return secs
 }
+
+// MaxReason is the longest reason a knock carries, in characters.
+const MaxReason = 140
+
+// ValidReason reports whether s can be the reason of a knock: one short plain line.
+func ValidReason(s string) bool {
+	n := 0
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+		n++
+	}
+	return n <= MaxReason
+}
+
+// ValidToken reports whether s names a list of knocks.
+func ValidToken(s string) bool { return tokenRE.MatchString(s) }
 
 // ValidCode reports whether s looks like the tail of a key fingerprint.
 func ValidCode(s string) bool { return codeRE.MatchString(s) }

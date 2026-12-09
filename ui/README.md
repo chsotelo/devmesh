@@ -46,6 +46,9 @@ ui/
     dmcli/              Backend that runs "dm _ui" and parses its rows strictly
     demo/               Backend with made-up devices (--demo, and the server's tests)
     fleet/              a recent picture of every device, so pages never wait for the network
+    recall/             the last answer to every other question, refreshed in the background
+    outbox/             files waiting to be sent to a machine
+    updater/            keeps devmesh current on phones and Macs
     auth/               secret, one-time links, sessions, CSRF tokens, rate limit
     audit/              a record of every change
     i18n/               the words: locales/en.json (reference), locales/es.json
@@ -64,6 +67,11 @@ ui/
       icons/            the app icon
   tools/genicons/       draws the PNG icons
 ```
+
+A page never waits for `dm`. It is drawn from what `fleet` and `recall` remember; the part of
+the page that refreshes (`data-partial`) gets the same answer plus an `X-DM-Refreshing` header
+when it is being asked again, and looks again shortly. An action that knows what it changed
+writes that into the cache (`recall.Set`) so it shows at once, and marks it old (`Forget`).
 
 Rules the tests enforce:
 

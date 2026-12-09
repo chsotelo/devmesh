@@ -3,6 +3,7 @@ package dmcli
 import (
 	"context"
 	"encoding/base64"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,10 +14,12 @@ import (
 
 // Timeouts, by how far a command has to reach.
 const (
-	local   = 10 * time.Second // files on this device
-	hub     = 20 * time.Second // one question to the hub
-	probe   = 45 * time.Second // reaching a machine, with every fallback
-	changes = 60 * time.Second // an action on a machine or on the hub
+	local    = 10 * time.Second // files on this device
+	hub      = 20 * time.Second // one question to the hub
+	probe    = 45 * time.Second // reaching a machine, with every fallback
+	changes  = 60 * time.Second // an action on a machine or on the hub
+	held     = 75 * time.Second // a question the hub holds until its answer changes
+	transfer = 20 * time.Minute // copying files to a machine
 )
 
 var (
@@ -29,6 +32,7 @@ var (
 	cidrRE   = regexp.MustCompile(`^[0-9.]{7,15}/[0-9]{1,2}$`)
 	whyRE    = regexp.MustCompile(`^[a-z-]{1,24}$`)
 	hostRE   = regexp.MustCompile(`^[A-Za-z0-9.:-]{1,253}$`)
+	folderRE = regexp.MustCompile(`^/[A-Za-z0-9._/@+-]{1,200}$`)
 	needRE   = regexp.MustCompile(`^(client|host|client\+host)$`)
 	svgStart = []byte("<")
 )
@@ -36,6 +40,8 @@ var (
 // Backend implements mesh.Backend on top of a Runner.
 type Backend struct {
 	r *Runner
+	// UpdateLog is where an update writes what it does. Without it, updates cannot be started.
+	UpdateLog string
 }
 
 // New returns the backend that drives the dm client at path.
@@ -198,6 +204,13 @@ func (b *Backend) Doors(ctx context.Context) (mesh.Doors, error) {
 		if n, err := strconv.ParseInt(f[2], 10, 64); err == nil && n > 0 {
 			door.ClosesAt = time.Unix(n, 0)
 		}
+		if len(f) > 3 {
+			for _, g := range strings.Split(f[3], ",") {
+				if mesh.ValidName(g) {
+					door.Guests = append(door.Guests, g)
+				}
+			}
+		}
 		d.Doors = append(d.Doors, door)
 	}
 	return d, nil
@@ -213,6 +226,58 @@ func (b *Backend) OpenDoor(ctx context.Context, duration string) error {
 
 func (b *Backend) CloseDoor(ctx context.Context) error {
 	_, err := b.r.run(ctx, call{timeout: hub, change: true, args: []string{"door-close"}})
+	return err
+}
+
+func (b *Backend) Knocks(ctx context.Context, token string) ([]mesh.Knock, string, error) {
+	c := call{timeout: hub, args: []string{"knocks"}}
+	if token != "" {
+		if !mesh.ValidToken(token) {
+			return nil, "", mesh.ErrInvalid
+		}
+		c = call{timeout: held, args: []string{"knocks", "wait", token}}
+	}
+	rows, err := b.r.run(ctx, c)
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if f, ok := first(rows, "token", 1); ok && mesh.ValidToken(f[0]) {
+		next = f[0]
+	}
+	var out []mesh.Knock
+	for _, f := range rowsOf(rows, "knock", 4) {
+		at, err := strconv.ParseInt(f[2], 10, 64)
+		if err != nil || !mesh.ValidName(f[0]) || !mesh.ValidDuration(f[1]) || !mesh.ValidReason(f[3]) {
+			continue
+		}
+		out = append(out, mesh.Knock{From: f[0], Duration: f[1], At: time.Unix(at, 0), Reason: f[3]})
+	}
+	return out, next, nil
+}
+
+func (b *Backend) AnswerKnock(ctx context.Context, from string, accept bool) error {
+	if !mesh.ValidName(from) {
+		return mesh.ErrInvalid
+	}
+	answer := "no"
+	if accept {
+		answer = "yes"
+	}
+	_, err := b.r.run(ctx, call{timeout: changes, change: true, args: []string{"knock-answer", from, answer}})
+	return err
+}
+
+func (b *Backend) SendKnock(ctx context.Context, device, duration, reason string) error {
+	if !mesh.ValidName(device) || !mesh.ValidDuration(duration) || !mesh.ValidReason(reason) {
+		return mesh.ErrInvalid
+	}
+	args := []string{"knock", device, duration}
+	if reason != "" {
+		// One argument, never a shell: dm joins and cleans it again.
+		args = append(args, reason)
+	}
+	_, err := b.r.run(ctx, call{timeout: hub, change: true, args: args})
 	return err
 }
 
@@ -462,4 +527,55 @@ func word(s string) string {
 		return s
 	}
 	return ""
+}
+
+func (b *Backend) SendFiles(ctx context.Context, host string, paths []string) (string, error) {
+	if !mesh.ValidName(host) || len(paths) == 0 || len(paths) > 50 {
+		return "", mesh.ErrInvalid
+	}
+	for _, p := range paths {
+		if !filepath.IsAbs(p) || strings.ContainsAny(p, "\t\n\r") {
+			return "", mesh.ErrInvalid
+		}
+	}
+	rows, err := b.r.run(ctx, call{timeout: transfer, change: true, args: append([]string{"send", host}, paths...)})
+	if err != nil {
+		return "", err
+	}
+	f, ok := first(rows, "sent", 3)
+	if !ok || !folderRE.MatchString(f[1]) {
+		return "", errAnswer
+	}
+	return f[1], nil
+}
+
+func (b *Backend) UpdateInfo(ctx context.Context) (mesh.Update, error) {
+	rows, err := b.r.run(ctx, call{timeout: hub, args: []string{"update-check"}})
+	if err != nil {
+		return mesh.Update{}, err
+	}
+	f, ok := first(rows, "update", 4)
+	if !ok || !versRE.MatchString(f[0]) {
+		return mesh.Update{}, errAnswer
+	}
+	u := mesh.Update{Current: f[0], Mode: mesh.UpdateManual}
+	if versRE.MatchString(f[1]) {
+		u.Available = f[1]
+		u.Newer = f[2] == "1"
+	}
+	switch f[3] {
+	case mesh.UpdateAuto, mesh.UpdateSystem:
+		u.Mode = f[3]
+	}
+	return u, nil
+}
+
+func (b *Backend) StartUpdate(context.Context) error {
+	if b.UpdateLog == "" {
+		return &mesh.CommandError{Message: "updates cannot be started from this panel"}
+	}
+	if err := b.r.detached(b.UpdateLog, "update"); err != nil {
+		return &mesh.CommandError{Message: "the panel could not run dm: " + userMessage(err.Error())}
+	}
+	return nil
 }

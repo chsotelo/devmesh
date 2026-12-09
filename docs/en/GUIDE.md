@@ -282,17 +282,23 @@ visiting). Bookmark it, or on a phone use the browser's "Install app".
 
 - **Fleet:** which machines are on and how they are reached; wake, suspend, power off.
 - **Doors:** on a phone or tablet, open or close its door with a timer; on a machine, see
-  which doors are open and how to enter.
+  which doors are open and how to enter, and knock on a closed one.
+- **Knocks:** when a machine asks to be let into this phone or tablet, every page shows who
+  asks, for how long and why. "Let it in" opens the door for that machine only.
+- **Send:** files from this device into a machine's `~/devmesh-inbox`. On Android, share from
+  any app and pick devmesh (the installed panel) or Termux: the files arrive ready to send.
 - **Ports:** a machine's listening ports, opened on this device with one tap (`dm port`).
 - **Devices:** add a device (join line and QR), approve one that is waiting by typing the end
   of its fingerprints, remove one; this device's own fingerprints and approvers.
-- **Settings:** this device, the hub, notifications, the mesh firewall (read only), theme,
-  language, and the browsers that are signed in.
+- **Settings:** this device, the hub, the version and its updates, notifications, the mesh
+  firewall (read only), theme, language, and the browsers that are signed in.
 
 | You want to… | Type |
 |---|---|
 | Open the panel, signed in | `dm ui` |
 | A sign-in link, without opening a browser | `dm ui link` |
+| Ask a phone to let this machine in, and wait for the answer | `dm knock tablet 20m why you need it` |
+| Send a file from here to a machine, picking it in the panel | `dm share photo.jpg` |
 | Is it running · stop it · start it | `dm ui status` · `dm ui stop` · `dm ui start` |
 | Try it with made-up devices | `dm ui serve --demo machine` (or `phone`) |
 
@@ -304,6 +310,16 @@ What keeps it running:
   anything in it. The panel starts with the first Termux shell and stays up while Termux does;
   with the [Termux:Boot](https://wiki.termux.com/wiki/Termux:Boot) app installed it also starts
   when the phone boots. If Android stopped it, opening Termux brings it back.
+
+Knocking, for agents: `dm knock <phone> [time] [reason]` returns 0 once the door is open for
+this machine (then `ssh <phone>-door`, `rsync`, …), 1 when the owner said no or nobody answered
+within three minutes. `--no-wait` only leaves the request. The hub pushes a notification that
+opens the panel on the device; the device itself shows the knock on any page of its panel.
+
+Updates: Linux machines update through their timer. Phones and Macs are updated by the panel:
+it asks the hub every 30 minutes and, in signed mode, installs a newer client by itself.
+Without signed keys Settings offers an "Update now" button instead. `DM_AUTO_UPDATE=0` in the
+device's config turns the automatic install off.
 
 About the address: every name under `localhost` means "this device", and browsers resolve it
 by themselves. Nothing is added to a hosts file and nothing is announced on your network.

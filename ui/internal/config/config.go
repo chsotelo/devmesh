@@ -30,7 +30,8 @@ const FriendlyHost = "devmesh.localhost"
 
 // Config is everything the server needs to start.
 type Config struct {
-	Command  string // "open", "serve", "start", "stop", "status", "link" or "version"
+	Command  string   // "open", "serve", "start", "stop", "status", "link", "share" or "version"
+	Share    []string // what "share" was given: files, or text such as a link
 	Port     int
 	DM       string // path of the dm client
 	StateDir string
@@ -52,7 +53,7 @@ func (c Config) FriendlyURL() string { return "http://" + FriendlyHost + ":" + s
 
 // NeedsClient reports whether the command talks to the mesh (and so needs the dm client).
 func (c Config) NeedsClient() bool {
-	return c.Demo == "" && (c.Command == "serve" || c.Command == "start" || c.Command == "open")
+	return c.Demo == "" && (c.Command == "serve" || c.Command == "start" || c.Command == "open" || c.Command == "share")
 }
 
 // ErrHelp is returned when the user asked for the usage text.
@@ -62,6 +63,7 @@ const usage = `dm ui: the devmesh panel in a browser tab.
 
   dm ui                 open the panel, signed in (starts it in the background if needed)
   dm ui link            print a one-time sign-in link instead of opening the browser
+  dm ui share FILE...   open the panel ready to send those files to a machine (dm share)
   dm ui status          is it running, and where
   dm ui start | stop    start it in the background | stop it
   dm ui serve           run it in this terminal (what the system service runs)
@@ -81,7 +83,7 @@ func Parse(args []string, getenv func(string) string, stderr io.Writer) (Config,
 		c.Command, args = args[0], args[1:]
 	}
 	switch c.Command {
-	case "open", "serve", "start", "stop", "status", "link", "version":
+	case "open", "serve", "start", "stop", "status", "link", "share", "version":
 	case "help":
 		fmt.Fprint(stderr, usage)
 		return c, ErrHelp
@@ -107,7 +109,12 @@ func Parse(args []string, getenv func(string) string, stderr io.Writer) (Config,
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
-	if fs.NArg() > 0 {
+	if c.Command == "share" {
+		if fs.NArg() == 0 {
+			return c, errors.New("share what? (dm share <file>...)")
+		}
+		c.Share = fs.Args()
+	} else if fs.NArg() > 0 {
 		return c, fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	c.Open = !noOpen

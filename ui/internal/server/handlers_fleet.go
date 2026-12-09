@@ -52,5 +52,6 @@ func (s *Server) apiRefresh(w http.ResponseWriter, r *http.Request, p Page) (res
 		return result{}, err
 	}
 	s.fleet.Reload(r.Context())
+	s.recall.Forget("")
 	return result{Message: p.T("refresh.done")}, nil
 }

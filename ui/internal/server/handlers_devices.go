@@ -10,6 +10,7 @@ import (
 func (s *Server) devicesView(r *http.Request, p Page) devicesView {
 	v := s.fleet.View(r.Context())
 	out := devicesView{Page: p}
+	out.Approvals, _ = s.approvalsView(r, p, false)
 	if v.Err != nil {
 		out.Err = s.message(p, v.Err)
 	}
@@ -33,36 +34,59 @@ func (s *Server) devicesPartial(w http.ResponseWriter, r *http.Request) {
 }
 
 // approvalsPartial shows who waits for a signature and how this device takes part in trust.
-// Both come from the hub, so they load after the page.
 func (s *Server) approvalsPartial(w http.ResponseWriter, r *http.Request) {
 	p := s.newPage(r, "devices")
-	v := approvalsView{Page: p, Loaded: true}
-	trust, err := s.backend.Trust(r.Context())
-	if err != nil {
-		v.Err = s.message(p, err)
-		s.renderFragment(w, "fragment-approvals", v)
-		return
+	v, refreshing := s.approvalsView(r, p, true)
+	markRefreshing(w, refreshing)
+	s.renderFragment(w, "fragment-approvals", v)
+}
+
+func (s *Server) pending(r *http.Request, wait bool) known[[]mesh.Pending] {
+	return recalled(r.Context(), s, keyPending, pendingTTL, wait, s.backend.Pending)
+}
+
+// approvalsView comes from the hub. Without wait, what was never asked leaves it not Loaded.
+func (s *Server) approvalsView(r *http.Request, p Page, wait bool) (approvalsView, bool) {
+	v := approvalsView{Page: p}
+	trust := recalled(r.Context(), s, keyTrust, trustTTL, wait, s.backend.Trust)
+	pending := s.pending(r, wait)
+	refreshing := trust.Refreshing || pending.Refreshing
+	if !wait && (!trust.Known || !pending.Known) {
+		return v, refreshing
 	}
-	v.Signed = trust.Mode == "signed"
-	v.IsApprover = trust.IsApprover
-	v.Approvers = trust.Approvers
-	if trust.ClientFP != "" {
-		v.Mine = append(v.Mine, splitFingerprint(p.T("trust.client_key"), trust.ClientFP))
+	v.Loaded = true
+	if trust.Err != nil {
+		v.Err = s.message(p, trust.Err)
+		return v, refreshing
 	}
-	if trust.HostFP != "" {
-		v.Mine = append(v.Mine, splitFingerprint(p.T("trust.host_key"), trust.HostFP))
+	v.Signed = trust.Value.Mode == "signed"
+	v.IsApprover = trust.Value.IsApprover
+	v.Approvers = trust.Value.Approvers
+	if trust.Value.ClientFP != "" {
+		v.Mine = append(v.Mine, splitFingerprint(p.T("trust.client_key"), trust.Value.ClientFP))
 	}
-	pending, err := s.backend.Pending(r.Context())
-	if err != nil {
-		v.Err = s.message(p, err)
+	if trust.Value.HostFP != "" {
+		v.Mine = append(v.Mine, splitFingerprint(p.T("trust.host_key"), trust.Value.HostFP))
 	}
-	for _, d := range pending {
+	if pending.Err != nil {
+		v.Err = s.message(p, pending.Err)
+	}
+	for _, d := range pending.Value {
 		v.Pending = append(v.Pending, pendingRow{
 			Name: d.Name, KindLabel: p.T("kind." + d.Kind), EnrolledAt: d.EnrolledAt, Origin: d.Origin,
 			NeedsClient: d.NeedsClient(), NeedsHost: d.NeedsHost() && d.Kind == mesh.KindMachine,
 		})
 	}
-	s.renderFragment(w, "fragment-approvals", v)
+	return v, refreshing
+}
+
+// meshChanged forgets what the hub said about devices and trust (after a device was invited,
+// approved or removed).
+func (s *Server) meshChanged(r *http.Request) {
+	s.recall.Forget(keyPending)
+	s.recall.Forget(keyTrust)
+	s.recall.Forget(keyDoors)
+	s.fleet.Reload(r.Context())
 }
 
 // apiInvite asks the hub for a join line for a new device.
@@ -141,7 +165,7 @@ func (s *Server) apiApprove(w http.ResponseWriter, r *http.Request, p Page) (res
 	if err := s.backend.Approve(r.Context(), in.Name, in.Signer, codes); err != nil {
 		return res, err
 	}
-	s.fleet.Reload(r.Context())
+	s.meshChanged(r)
 	res.Message = p.T("approve.done", in.Name)
 	return res, nil
 }
@@ -176,7 +200,7 @@ func (s *Server) apiRemove(w http.ResponseWriter, r *http.Request, p Page) (resu
 	if err := s.backend.Remove(r.Context(), in.Name, codes); err != nil {
 		return res, err
 	}
-	s.fleet.Reload(r.Context())
+	s.meshChanged(r)
 	res.Message = p.T("remove.done", in.Name)
 	return res, nil
 }

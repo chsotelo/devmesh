@@ -304,7 +304,14 @@ if compgen -G "$REPO/client/libexec/dm-ui-*" >/dev/null; then
   check_not "the panel is not reachable from the mesh" x dm-pc2 curl -fsS -m 4 -o /dev/null http://10.73.0.2:7373/signin
   check "dm ui link hands out a sign-in link for the running panel" bash -c \
     "docker exec -u dev dm-lap bash -lc 'dm ui link' | grep -q ':7373/auth?t='"
+  check "the panel knows which version the hub offers, and leaves updating a Linux machine to its timer" bash -c \
+    "docker exec -u dev dm-lap bash -lc 'dm _ui update-check' | grep -Eq \"^update	[0-9.]+	$(cat "$REPO/VERSION")	[01]	system\$\""
+  check "dm share stages a file and hands out a link to the send page" bash -c \
+    "docker exec -u dev dm-lap bash -lc 'echo hi >/tmp/it-share.txt && dm share --no-open /tmp/it-share.txt' | grep -Eq ':7373/auth\?t=.*next=%2Fsend%3Fid%3D[0-9a-f]{16}\$'"
 fi
+check "the hub takes knocks only for phones, and has none waiting" bash -c \
+  "docker exec -u dev dm-lap bash -lc 'dm knock pc2 5m test --no-wait' 2>&1 | grep -q 'no phone or tablet' &&
+   [ \"\$(docker exec -u dev dm-lap ssh -n -o BatchMode=yes hub-admin knock-state pc2)\" = none ]"
 check "older machine: hooks present once" bash -c \
   "[ \"\$(docker exec dm-lap grep -c 'devmesh-node-fw' /etc/wireguard/devmesh.conf)\" = 2 ]"
 x dm-lap pkill -f 'http.server 8000' || true

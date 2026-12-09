@@ -5,6 +5,7 @@ package demo
 import (
 	"context"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -29,6 +30,8 @@ type Backend struct {
 	machines map[string]*machine
 	pending  []mesh.Pending
 	doors    map[string]time.Time // phone -> closes at (zero: closed)
+	guests   []string             // who this phone's open door lets in (nil: every machine)
+	knocks   []mesh.Knock
 	forwards []mesh.Forward
 	notify   string
 	now      func() time.Time
@@ -69,6 +72,7 @@ func New(kind string) *Backend {
 			Trust: "signed", Hub: "hub.example.test", Lang: "en"}
 		b.machines["notebook"].path = mesh.PathMesh
 		b.doors["phone"] = time.Time{}
+		b.knocks = []mesh.Knock{{From: "workstation", Duration: "20m", At: b.now(), Reason: "copy today's screenshots into the report"}}
 	}
 	return b
 }
@@ -192,7 +196,18 @@ func (b *Backend) Doors(ctx context.Context) (mesh.Doors, error) {
 	state := func(name string) mesh.Door {
 		until := b.doors[name]
 		if until.After(b.now()) {
-			return mesh.Door{Device: name, State: mesh.DoorOpen, ClosesAt: until}
+			door := mesh.Door{Device: name, State: mesh.DoorOpen, ClosesAt: until}
+			if name == b.self.Name {
+				door.Guests = b.guests
+				if door.Guests == nil {
+					for _, d := range b.devices {
+						if d.Kind == mesh.KindMachine {
+							door.Guests = append(door.Guests, d.Name)
+						}
+					}
+				}
+			}
+			return door
 		}
 		return mesh.Door{Device: name, State: mesh.DoorClosed}
 	}
@@ -222,6 +237,67 @@ func (b *Backend) OpenDoor(ctx context.Context, duration string) error {
 	}
 	d, _ := time.ParseDuration(duration)
 	b.doors[b.self.Name] = b.now().Add(d)
+	b.guests = nil
+	return nil
+}
+
+func (b *Backend) Knocks(ctx context.Context, token string) ([]mesh.Knock, string, error) {
+	if token != "" {
+		// Like the hub: the answer is held while nothing changes.
+		for i := 0; i < 20 && b.knockToken() == token && ctx.Err() == nil; i++ {
+			b.wait(ctx, 3)
+			if b.delay == 0 {
+				break
+			}
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]mesh.Knock(nil), b.knocks...), strconv.Itoa(len(b.knocks) + 1), nil
+}
+
+func (b *Backend) knockToken() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return strconv.Itoa(len(b.knocks) + 1)
+}
+
+func (b *Backend) AnswerKnock(ctx context.Context, from string, accept bool) error {
+	b.wait(ctx, 2)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var kept []mesh.Knock
+	var found *mesh.Knock
+	for i, k := range b.knocks {
+		if k.From == from {
+			found = &b.knocks[i]
+			continue
+		}
+		kept = append(kept, k)
+	}
+	if found == nil {
+		return refuse("there is no knock from " + from + " (it may have expired)")
+	}
+	if accept {
+		d, _ := time.ParseDuration(found.Duration)
+		open := b.doors[b.self.Name].After(b.now())
+		if until := b.now().Add(d); until.After(b.doors[b.self.Name]) {
+			b.doors[b.self.Name] = until
+		}
+		// A door already open for every machine stays that way.
+		if !open || b.guests != nil {
+			b.guests = append(b.guests, from)
+		}
+	}
+	b.knocks = kept
+	return nil
+}
+
+func (b *Backend) SendKnock(ctx context.Context, device, _, _ string) error {
+	b.wait(ctx, 1)
+	if d, ok := b.device(device); !ok || d.Kind != mesh.KindPhone {
+		return refuse("no phone or tablet called '" + device + "'")
+	}
 	return nil
 }
 
@@ -229,6 +305,7 @@ func (b *Backend) CloseDoor(context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.doors[b.self.Name] = time.Time{}
+	b.guests = nil
 	return nil
 }
 
@@ -417,4 +494,25 @@ func (b *Backend) Notify(_ context.Context, action string) (string, error) {
 func (b *Backend) Refresh(ctx context.Context) error {
 	b.wait(ctx, 1)
 	return nil
+}
+
+func (b *Backend) UpdateInfo(ctx context.Context) (mesh.Update, error) {
+	b.wait(ctx, 1)
+	return mesh.Update{Current: "0.16.0", Available: "0.16.0", Mode: mesh.UpdateAuto}, nil
+}
+
+func (b *Backend) StartUpdate(context.Context) error { return refuse("the demo has nothing to update") }
+
+func (b *Backend) SendFiles(ctx context.Context, host string, paths []string) (string, error) {
+	b.wait(ctx, 3)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	m := b.machines[host]
+	if m == nil {
+		return "", refuse("no device '" + host + "'")
+	}
+	if m.path == mesh.PathOffline {
+		return "", refuse(host + " is unreachable")
+	}
+	return "/home/dev/devmesh-inbox", nil
 }

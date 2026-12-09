@@ -135,6 +135,30 @@ limited time and only for your machines:
   could then act as that device). The door therefore refuses to open on an approver device.
   Open it only while an agent works on it.
 
+## Knocks (`dm knock`)
+
+A machine can ask to be let into a phone: `dm knock <device> [time] [reason]`. The owner answers
+on the device, and "yes" opens the door for that machine only (`dm door open --only`), or adds
+it to a door that is already open without touching the sessions inside.
+
+- The request is one line, `devmesh-knock-v1 <machine> <device> <time> <epoch> [reason]`,
+  signed with the machine's own client key (`ssh-keygen -Y`, namespace `devmesh-knock`, so the
+  signature is useless as an approval). The reason is at most 140 characters, no control ones.
+- The hub is the mailbox: it stores the last knock of each machine per device for five minutes,
+  lists it to that device only, and relays the answer. It accepts a knock only from an enrolled,
+  approved machine, about itself, addressed to a phone. Its push notification names the two
+  devices and nothing else, and is rate-limited per machine like the other pushes.
+- The device shows a knock only when the signature verifies against the key the door would let
+  in for that name: the machine's client key from the approver-signed bundle, for a machine
+  whose host key is signed too. It also checks that the knock is addressed to it, that the time
+  is a valid door time and that the request is less than ten minutes old. A hub that lies can
+  hide a knock or replay a recent real one; it cannot make one up, change who asks, for how
+  long or why.
+- Accepting runs the door's own checks again (signed mode, not an approver device, verified
+  bundle). Nothing is opened from what a page said: `dm` fetches and verifies the knock again.
+- The panel keeps one request open with the hub while someone looks at it, so a knock shows up
+  at once; a panel nobody looks at asks nothing.
+
 ## The web panel (`dm ui`)
 
 The panel is a local server that runs `dm` for the user. It adds no access to the mesh: what it
@@ -183,6 +207,16 @@ through it.
   checked by the server. Approving requires the fingerprint tails, which the panel passes to
   `dm approve` on stdin; the expected values are never sent to the browser, and nothing is
   signed unless they match. The panel refuses to remove the device it runs on.
+- **Files on their way out.** What another app shares with the panel (it is a share target)
+  or what its Send page uploads is first kept in `outbox/` in the state directory (mode 0700,
+  names reduced to plain file names, at most 2 GB and 50 files, deleted after two hours).
+  `POST /share` is accepted only from a signed-in browser as its own navigation: the share
+  sheet's (which belongs to no site) or the panel's own form with the session's token. Another
+  site's form is refused, and the browser would not send the session cookie with it. Nothing
+  leaves the device there; sending is a separate, protected action that names the machine.
+- **Updates.** On phones and Macs the panel starts `dm update` when the hub offers a newer
+  client, only in signed mode, where `dm update` verifies the bundle against the device's
+  approvers before installing. The panel downloads and verifies nothing itself.
 - **Record.** Every change that passes the checks above, done or refused, is appended to
   `audit.log` in the state directory.
 - **Residual risk.** The panel is plain HTTP on the loopback address: another process of the

@@ -30,7 +30,7 @@ dm_share_dir() {
   fi
 }
 
-for _lib in dm_core dm_remote dm_files dm_admin dm_repoint dm_trust dm_notify dm_power dm_herdr dm_door dm_ui; do
+for _lib in dm_core dm_remote dm_files dm_admin dm_repoint dm_trust dm_notify dm_power dm_herdr dm_door dm_knock dm_ui; do
   # shellcheck source=/dev/null
   source "$(dm_share_dir)/lib/$_lib.sh"
 done
@@ -46,7 +46,9 @@ dm_dispatch() {
     wake) dm_wake "$@" ;;
     herdr) dm_herdr "$@" ;;
     door) dm_door "$@" ;;
+    knock) dm_knock "$@" ;;
     ui) dm_ui "$@" ;;
+    share) dm_ui share "$@" ;;
     send) dm_send "$@" ;;
     fetch) dm_fetch ;;
     port) dm_port "$@" ;;

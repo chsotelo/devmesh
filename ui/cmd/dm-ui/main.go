@@ -10,8 +10,11 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -21,11 +24,19 @@ import (
 	"github.com/chsotelo/devmesh/ui/internal/demo"
 	"github.com/chsotelo/devmesh/ui/internal/dmcli"
 	"github.com/chsotelo/devmesh/ui/internal/mesh"
+	"github.com/chsotelo/devmesh/ui/internal/outbox"
 	"github.com/chsotelo/devmesh/ui/internal/server"
+	"github.com/chsotelo/devmesh/ui/internal/updater"
 )
 
 // version is set at build time (-ldflags "-X main.version=1.2.3").
 var version = "dev"
+
+// When the panel looks for a newer devmesh: soon after it starts, then now and then.
+const (
+	updateFirst = 45 * time.Second
+	updateEvery = 30 * time.Minute
+)
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -60,13 +71,60 @@ func run(args []string) error {
 		return status(cfg)
 	case "link":
 		return open(cfg, false)
+	case "share":
+		return share(cfg)
 	}
 	return open(cfg, cfg.Open)
 }
 
 // open gets the user into the panel: it makes sure the panel is running, mints a one-time
 // sign-in link and shows it in the browser (or only prints it).
-func open(cfg config.Config, browser bool) error {
+func open(cfg config.Config, browser bool) error { return openAt(cfg, browser, "") }
+
+// share keeps what it was given (files, or text such as a link shared from another app) in the
+// panel's outbox and opens the panel on the page that sends it: one tap on a machine from there.
+func share(cfg config.Config) error {
+	box, err := outbox.Open(cfg.StateDir)
+	if err != nil {
+		return err
+	}
+	batch, err := box.New()
+	if err != nil {
+		return err
+	}
+	defer batch.Abort()
+	var text []string
+	for _, arg := range cfg.Share {
+		info, err := os.Stat(arg)
+		if err != nil || !info.Mode().IsRegular() {
+			text = append(text, arg)
+			continue
+		}
+		f, err := os.Open(arg)
+		if err != nil {
+			return err
+		}
+		err = batch.Add(filepath.Base(arg), f)
+		f.Close()
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(arg), err)
+		}
+	}
+	if len(text) > 0 {
+		name := "shared-" + time.Now().Format("20060102-150405") + ".txt"
+		if err := batch.Add(name, strings.NewReader(strings.Join(text, "\n")+"\n")); err != nil {
+			return err
+		}
+	}
+	done, err := batch.Commit()
+	if err != nil {
+		return err
+	}
+	return openAt(cfg, cfg.Open, "/send?id="+done.ID)
+}
+
+// openAt is open, going on to the panel's page next ("" for the first one).
+func openAt(cfg config.Config, browser bool, next string) error {
 	info, err := ensureRunning(cfg)
 	if err != nil {
 		return err
@@ -80,6 +138,9 @@ func open(cfg config.Config, browser bool) error {
 		return err
 	}
 	link := info.URL + "/auth?t=" + token
+	if next != "" {
+		link += "&next=" + url.QueryEscape(next)
+	}
 	if !browser {
 		fmt.Println(link)
 		return nil
@@ -137,7 +198,9 @@ func serve(cfg config.Config) error {
 	if cfg.Demo != "" {
 		backend = demo.New(cfg.Demo)
 	} else {
-		backend = dmcli.New(cfg.DM, func() string { return srv.Language() })
+		client := dmcli.New(cfg.DM, func() string { return srv.Language() })
+		client.UpdateLog = filepath.Join(cfg.StateDir, "update.log")
+		backend = client
 	}
 	srv, err = server.New(server.Options{
 		Backend:  backend,
@@ -147,6 +210,7 @@ func serve(cfg config.Config) error {
 		Port:     cfg.Port,
 		Demo:     cfg.Demo != "",
 		Version:  version,
+		StateDir: cfg.StateDir,
 		Lang:     locale(),
 		Log:      logger,
 	})
@@ -180,6 +244,14 @@ func serve(cfg config.Config) error {
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          logger,
+	}
+
+	// The first page is drawn from what is asked now, before anyone opens it.
+	go srv.Warm(context.Background())
+	if cfg.Demo == "" {
+		// Phones and Macs have nothing else that updates devmesh: the panel does.
+		up := &updater.Updater{Backend: backend, StateDir: cfg.StateDir, Log: logger, Now: time.Now}
+		go up.Run(context.Background(), updateFirst, updateEvery)
 	}
 
 	if cfg.Open {

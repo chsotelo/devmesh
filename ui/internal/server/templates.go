@@ -18,12 +18,12 @@ type templates struct {
 	pages  map[string]*template.Template
 }
 
-func loadTemplates() (*templates, error) {
+func loadTemplates(asset func(string) string) (*templates, error) {
 	root, err := fs.Sub(web.FS, "templates")
 	if err != nil {
 		return nil, err
 	}
-	shared, err := template.New("shared").ParseFS(root, "layouts/*.html", "partials/*.html", "fragments/*.html", "dialogs/*.html")
+	shared, err := template.New("shared").Funcs(template.FuncMap{"asset": asset}).ParseFS(root, "layouts/*.html", "partials/*.html", "fragments/*.html", "dialogs/*.html")
 	if err != nil {
 		return nil, err
 	}
@@ -70,5 +70,7 @@ func (s *Server) renderPage(w http.ResponseWriter, status int, page, layout stri
 
 // renderFragment writes one refreshable part of a page.
 func (s *Server) renderFragment(w http.ResponseWriter, name string, data any) {
+	// A page left open across an update sees the version change and loads itself again.
+	w.Header().Set(versionHeader, s.version)
 	s.render(w, http.StatusOK, s.tmpl.shared, name, data)
 }

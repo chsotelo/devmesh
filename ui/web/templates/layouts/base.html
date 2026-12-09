@@ -4,9 +4,10 @@
 <head>
   {{template "head" .}}
   <meta name="dm-csrf" content="{{.CSRF}}">
-  <script type="module" src="/static/js/app.js"></script>
+  <script type="module" src="{{asset "js/app.js"}}"></script>
 </head>
 <body data-page="{{.Active}}"
+      data-version="{{.Version}}"
       data-msg-copied="{{.T "msg.copied"}}"
       data-msg-copy-failed="{{.T "msg.copy_failed"}}"
       data-msg-network="{{.T "msg.network"}}"
@@ -19,6 +20,7 @@
     <div class="app__body">
       {{if .Demo}}<p class="banner" role="note">{{.T "demo.banner"}}</p>{{end}}
       <main class="main" id="main" tabindex="-1">
+        {{if eq .Self.Kind "phone"}}<div class="knocks" data-partial="/partials/knocks" data-every="3" data-load aria-live="polite"></div>{{end}}
         {{template "content" .}}
       </main>
     </div>

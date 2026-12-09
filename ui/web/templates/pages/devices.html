@@ -14,7 +14,7 @@
   </div>
 </header>
 <div data-partial="/partials/approvals" data-every="30" data-load>
-  <div class="card skeleton skeleton--line" aria-hidden="true"></div>
+  {{template "fragment-approvals" .Approvals}}
 </div>
 <div data-partial="/partials/devices" data-every="30">
   {{template "fragment-devices" .}}

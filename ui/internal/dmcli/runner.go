@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/chsotelo/devmesh/ui/internal/mesh"
@@ -117,7 +118,30 @@ func (r *Runner) env() []string {
 	if r.lang != nil {
 		env = append(env, "DM_LANG="+r.lang())
 	}
-	return append(env, "DM_AUTO_UPDATE=0")
+	return env
+}
+
+// detached starts "dm <args>" on its own: it is not waited for and it outlives the panel (an
+// update replaces and restarts the panel that started it). What it prints goes to logPath.
+func (r *Runner) detached(logPath string, args ...string) error {
+	out, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	argv := append([]string{r.path}, args...)
+	if r.shell != "" {
+		argv = append([]string{r.shell}, argv...)
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = r.env()
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }
 
 // userMessage turns what dm wrote on stderr into one plain sentence.

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chsotelo/devmesh/ui/internal/mesh"
 )
@@ -89,6 +90,15 @@ func TestInvalidArgumentsNeverReachDM(t *testing.T) {
 		func() error { _, err := b.Invite(ctx, "desk", "my lan", false); return err }(),
 		b.Remove(ctx, "Desk", nil),
 		func() error { _, err := b.Notify(ctx, "maybe"); return err }(),
+		func() error { _, _, err := b.Knocks(ctx, "1; id"); return err }(),
+		b.AnswerKnock(ctx, "Lap", true),
+		b.SendKnock(ctx, "fon", "9h", ""),
+		b.SendKnock(ctx, "fon", "20m", "two\nlines"),
+		b.SendKnock(ctx, "-fon", "20m", ""),
+		func() error { _, err := b.SendFiles(ctx, "lap", nil); return err }(),
+		func() error { _, err := b.SendFiles(ctx, "lap", []string{"relative.txt"}); return err }(),
+		func() error { _, err := b.SendFiles(ctx, "lap", []string{"/tmp/a\tb"}); return err }(),
+		func() error { _, err := b.SendFiles(ctx, "lap;id", []string{"/tmp/a"}); return err }(),
 	}
 	for i, err := range checks {
 		if !errors.Is(err, mesh.ErrInvalid) {
@@ -189,5 +199,99 @@ func TestTimeout(t *testing.T) {
 	_, err := r.run(context.Background(), call{timeout: 200_000_000, args: []string{"self"}})
 	if !errors.Is(err, mesh.ErrTimeout) {
 		t.Errorf("err = %v, want ErrTimeout", err)
+	}
+}
+
+func TestKnocksKeepsOnlyValidRows(t *testing.T) {
+	b, log := backend(t, `printf 'token\t42\n'
+printf 'knock\tlap\t20m\t1700000000\tneed the photos\n'
+printf 'knock\tdesk\t1h\t1700000000\t-\n'
+printf 'knock\tBad Name\t20m\t1700000000\tx\n'
+printf 'knock\tpc\tforever\t1700000000\tx\n'
+printf 'knock\tpc\t20m\tsoon\tx\n'`)
+	knocks, next, err := b.Knocks(context.Background(), "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next != "42" || len(knocks) != 2 {
+		t.Fatalf("next %q, knocks %+v", next, knocks)
+	}
+	if k := knocks[0]; k.From != "lap" || k.Duration != "20m" || k.Reason != "need the photos" || k.At.Unix() != 1700000000 {
+		t.Errorf("first knock = %+v", k)
+	}
+	if knocks[1].Reason != "" {
+		t.Errorf("an empty reason became %q", knocks[1].Reason)
+	}
+	if !strings.Contains(logged(t, log), "_ui knocks wait 7") {
+		t.Errorf("dm was called with %q", logged(t, log))
+	}
+}
+
+func TestKnockAnswerAndReasonAreSingleArguments(t *testing.T) {
+	b, log := backend(t, `printf 'ok\tknock\n'`)
+	ctx := context.Background()
+	if err := b.AnswerKnock(ctx, "lap", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SendKnock(ctx, "fon", "20m", "copy $(id); the `photos`"); err != nil {
+		t.Fatal(err)
+	}
+	got := logged(t, log)
+	if !strings.Contains(got, "_ui knock-answer lap yes") || !strings.Contains(got, "_ui knock fon 20m copy $(id); the `photos`") {
+		t.Errorf("dm was called with %q", got)
+	}
+}
+
+func TestUpdateInfo(t *testing.T) {
+	b, _ := backend(t, `printf 'update\t1.2.3\t1.3.0\t1\tauto\n'`)
+	u, err := b.UpdateInfo(context.Background())
+	if err != nil || u != (mesh.Update{Current: "1.2.3", Available: "1.3.0", Newer: true, Mode: mesh.UpdateAuto}) {
+		t.Errorf("update = %+v, %v", u, err)
+	}
+	// The hub did not answer: nothing is newer, whatever the row claims.
+	b, _ = backend(t, `printf 'update\t1.2.3\t-\t1\twhatever\n'`)
+	u, err = b.UpdateInfo(context.Background())
+	if err != nil || u != (mesh.Update{Current: "1.2.3", Mode: mesh.UpdateManual}) {
+		t.Errorf("update without the hub = %+v, %v", u, err)
+	}
+}
+
+func TestStartUpdateRunsDMOnItsOwn(t *testing.T) {
+	b, log := backend(t, `echo updating`)
+	if err := b.StartUpdate(context.Background()); err == nil {
+		t.Fatal("an update started without a place to log it")
+	}
+	b.UpdateLog = filepath.Join(t.TempDir(), "update.log")
+	if err := b.StartUpdate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		out, _ := os.ReadFile(b.UpdateLog)
+		if strings.Contains(string(out), "updating") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the update did not run; log: %q", out)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got := logged(t, log); !strings.HasPrefix(got, "update") {
+		t.Errorf("dm was called with %q, want plain \"update\"", got)
+	}
+}
+
+func TestSendFiles(t *testing.T) {
+	b, log := backend(t, `printf 'sent\tlap\t/home/dev/devmesh-inbox\t2\n'`)
+	folder, err := b.SendFiles(context.Background(), "lap", []string{"/tmp/a b.txt", "/tmp/c.txt"})
+	if err != nil || folder != "/home/dev/devmesh-inbox" {
+		t.Fatalf("folder %q, %v", folder, err)
+	}
+	if !strings.Contains(logged(t, log), "_ui send lap /tmp/a b.txt /tmp/c.txt") {
+		t.Errorf("dm was called with %q", logged(t, log))
+	}
+	b, _ = backend(t, `printf 'sent\tlap\t$(id)\t2\n'`)
+	if _, err := b.SendFiles(context.Background(), "lap", []string{"/tmp/a"}); err == nil {
+		t.Error("a folder that is not a plain path was accepted")
 	}
 }

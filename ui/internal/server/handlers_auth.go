@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -11,6 +12,18 @@ import (
 type signInView struct {
 	Page
 	Failed bool
+	Next   string // where the panel goes on after signing in
+}
+
+// The only places a sign-in link may lead besides the first page: a batch waiting to be sent
+// ("dm share" opens the panel there).
+var nextRE = regexp.MustCompile(`^/send\?id=[0-9a-f]{16}$`)
+
+func nextOf(r *http.Request) string {
+	if next := r.URL.Query().Get("next"); nextRE.MatchString(next) {
+		return next
+	}
+	return "/"
 }
 
 // signInPage explains how to get in: with the one-time link "dm ui" prints.
@@ -57,8 +70,9 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	// the panel's own.
 	p := s.newPage(r, "")
 	p.Title = p.T("signin.done")
-	w.Header().Set("Refresh", "0; url=/")
-	s.renderPage(w, http.StatusOK, "welcome", "bare", signInView{Page: p})
+	next := nextOf(r)
+	w.Header().Set("Refresh", "0; url="+next)
+	s.renderPage(w, http.StatusOK, "welcome", "bare", signInView{Page: p, Next: next})
 }
 
 // setSession writes the session cookie. It is HttpOnly: no script reads it.

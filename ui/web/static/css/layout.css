@@ -128,3 +128,22 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Tablets held upright: the navigation is already at the bottom, and two cards fit side by side. */
+@media (min-width: 600px) and (max-width: 860px) {
+  .grid,
+  .grid--compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Moving between pages cross-fades instead of flashing white (where the browser can). */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  ::view-transition-group(root) {
+    animation-duration: 110ms;
+  }
+}
