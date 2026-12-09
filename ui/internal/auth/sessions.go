@@ -11,10 +11,12 @@ import (
 )
 
 const (
-	// SessionTTL is the longest a browser stays signed in.
-	SessionTTL = 30 * 24 * time.Hour
+	// SessionTTL is the longest a browser stays signed in. The panel is always running and
+	// signing in again means going to a terminal, so this is long; "Lock this browser" and
+	// "Sign out everywhere" end it at any time.
+	SessionTTL = 365 * 24 * time.Hour
 	// SessionIdle is how long a browser may stay away before it has to sign in again.
-	SessionIdle = 7 * 24 * time.Hour
+	SessionIdle = 90 * 24 * time.Hour
 	maxSessions = 32
 	saveEvery   = time.Minute
 )

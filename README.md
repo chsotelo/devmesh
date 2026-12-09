@@ -153,19 +153,22 @@ revokes that device's Herdr keys on the machines that are online.
 
 ## Web panel
 
-`dm ui` shows the mesh in a browser tab: which machines are on, wake, suspend and power off,
-doors into phones, ports, devices and approvals. It covers devmesh itself; terminals and
-agents stay with Herdr.
+The mesh in a browser tab: which machines are on, wake, suspend and power off, doors into
+phones, ports, devices and approvals. It covers devmesh itself; terminals and agents stay
+with Herdr.
 
-```sh
-dm ui          # prints a one-time link and opens it
-dm ui link     # a new link for a panel that is already running
+```
+http://devmesh.localhost:7373
 ```
 
-It listens on the device you start it on (`127.0.0.1`) and nowhere else, has no password (the
-link is the way in, and only someone at that device's terminal can get one), and does what
-`dm` does, as you. On a phone it runs in Termux and can be installed as an app from the
-browser. To try it without a mesh: `dm ui --demo machine`. How it is built: [ui/README.md](ui/README.md).
+It is installed with the client and kept running on every device (systemd, launchd, or the
+Termux shell), so that address always answers on the device you are holding. `dm ui` opens it
+already signed in; the browser then stays signed in.
+
+It listens on the device itself and nowhere else, has no password (the way in is a one-time
+link that only someone at that device's terminal can get), and does what `dm` does, as you.
+On a phone it can be installed as an app from the browser. To try it without a mesh:
+`dm ui serve --demo machine`. How it is built: [ui/README.md](ui/README.md).
 
 ## How it compares
 

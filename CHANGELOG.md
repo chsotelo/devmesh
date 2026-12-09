@@ -7,6 +7,22 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-09
+
+### Changed
+
+- The web panel is always running, at `http://devmesh.localhost:7373`. Installing or updating
+  the client sets it up as a service of the user: a systemd user unit on Linux
+  (`devmesh-ui.service`), a launchd agent on macOS (`net.devmesh.ui`); on Android, where Termux
+  has no services, it starts with the first Termux shell and, with Termux:Boot, with the phone.
+- `dm ui` no longer holds the terminal: it starts the panel in the background if needed and
+  opens the browser already signed in. `dm ui serve` is the foreground form; `dm ui status`,
+  `start` and `stop` are new.
+- `devmesh.localhost` is answered next to `127.0.0.1` and `localhost` (names under `localhost`
+  mean this device and need no configuration), and the panel also listens on `::1`.
+- A browser stays signed in for up to a year (90 days without use) instead of 30 days (7).
+  A panel running as a service prints no sign-in link.
+
 ## [0.15.0] - 2026-12-09
 
 ### Added

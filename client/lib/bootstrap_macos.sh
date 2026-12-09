@@ -74,6 +74,26 @@ macos_install_client() {
     fi
   done
   macos_remove_reap
+  macos_ui_agent
+}
+
+# The web panel (dm ui) stays running as a launchd agent of this user. Loading it again
+# restarts it, so an update runs the new panel at once; a bundle without the panel removes
+# the agent. A panel started by hand gives way to the agent.
+macos_ui_agent() {
+  local label=net.devmesh.ui plist="$MX_AGENTS/net.devmesh.ui.plist" bin
+  bin=$(macos_brew_bin)
+  if [[ ! -x $MX_SHARE/libexec/dm-ui ]]; then
+    [[ -e $plist ]] || return 0
+    launchctl bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
+    rm -f "$plist"
+    return 0
+  fi
+  "$bin/dm" ui stop >/dev/null 2>&1 || true
+  install -d "$MX_AGENTS"
+  macos_plist "$label" '  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>' "$bin/bash" "$bin/dm" ui serve --no-open >"$plist"
+  macos_load_agent "$label" >/dev/null 2>&1 || bs_log "the web panel will start at next login"
 }
 
 # The Claude idle-reaper agent of clients before 0.13 (Herdr runs the sessions now).

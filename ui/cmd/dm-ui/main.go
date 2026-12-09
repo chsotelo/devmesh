@@ -1,5 +1,6 @@
 // dm-ui is the devmesh panel: a small web server that listens on this device only and does
-// what the "dm" command does, as the user who started it. It is started by "dm ui".
+// what the "dm" command does, as the user who started it. It is started by "dm ui", and kept
+// running by the system's service manager where there is one.
 package main
 
 import (
@@ -45,10 +46,70 @@ func run(args []string) error {
 	case "version":
 		fmt.Println(version)
 		return nil
+	case "serve":
+		return serve(cfg)
+	case "start":
+		info, err := ensureRunning(cfg)
+		if err == nil {
+			fmt.Println(info.URL)
+		}
+		return err
+	case "stop":
+		return stop(cfg)
+	case "status":
+		return status(cfg)
 	case "link":
-		return link(cfg)
+		return open(cfg, false)
 	}
-	return serve(cfg)
+	return open(cfg, cfg.Open)
+}
+
+// open gets the user into the panel: it makes sure the panel is running, mints a one-time
+// sign-in link and shows it in the browser (or only prints it).
+func open(cfg config.Config, browser bool) error {
+	info, err := ensureRunning(cfg)
+	if err != nil {
+		return err
+	}
+	secret, err := auth.LoadSecret(cfg.StateDir)
+	if err != nil {
+		return err
+	}
+	token, err := secret.NewLinkToken(time.Now())
+	if err != nil {
+		return err
+	}
+	link := info.URL + "/auth?t=" + token
+	if !browser {
+		fmt.Println(link)
+		return nil
+	}
+	fmt.Fprintf(os.Stderr, "\n  devmesh panel   %s\n\n  Opening it in your browser. If nothing opens, use this link\n  (works once, for %d minutes):\n  %s\n\n",
+		info.URL, int(auth.LinkTTL/time.Minute), link)
+	openBrowser(link)
+	return nil
+}
+
+func status(cfg config.Config) error {
+	info, ok := readRuntime(cfg.StateDir)
+	if !ok {
+		return errors.New("the panel is not running (start it with: dm ui)")
+	}
+	fmt.Printf("running at %s (pid %d)\n", info.URL, info.PID)
+	return nil
+}
+
+func stop(cfg config.Config) error {
+	info, ok := readRuntime(cfg.StateDir)
+	if !ok {
+		fmt.Println("the panel was not running")
+		return nil
+	}
+	if err := syscall.Kill(info.PID, syscall.SIGTERM); err != nil {
+		return err
+	}
+	fmt.Println("panel stopped")
+	return nil
 }
 
 // serve runs the panel until it is interrupted.
@@ -57,6 +118,9 @@ func serve(cfg config.Config) error {
 	// own, and a root-owned panel would be a way to act as root from a browser.
 	if os.Geteuid() == 0 {
 		return errors.New("refusing to run as root: start it as your own user")
+	}
+	if running, ok := readRuntime(cfg.StateDir); ok {
+		return fmt.Errorf("the panel is already running at %s (open it with: dm ui)", running.URL)
 	}
 	secret, err := auth.LoadSecret(cfg.StateDir)
 	if err != nil {
@@ -93,13 +157,17 @@ func serve(cfg config.Config) error {
 	// Loopback only, always: there is no option to listen anywhere else.
 	listener, err := net.Listen("tcp4", cfg.Addr())
 	if err != nil {
-		if running, ok := readRuntime(cfg.StateDir); ok && running.URL == cfg.URL() {
-			return fmt.Errorf("the panel is already running at %s (new link: dm ui link)", cfg.URL())
-		}
-		return fmt.Errorf("cannot listen on %s: %w (another port: dm ui --port N)", cfg.Addr(), err)
+		return fmt.Errorf("cannot listen on %s: %w (another port: dm ui serve --port N)", cfg.Addr(), err)
 	}
-	if err := writeRuntime(cfg.StateDir, runtimeInfo{PID: os.Getpid(), URL: cfg.URL()}); err != nil {
-		listener.Close()
+	listeners := []net.Listener{listener}
+	// The friendly name may resolve to the IPv6 loopback first. A device without IPv6 simply
+	// has no such address to listen on.
+	if l6, err := net.Listen("tcp6", cfg.Addr6()); err == nil {
+		listeners = append(listeners, l6)
+	}
+	info := runtimeInfo{PID: os.Getpid(), URL: panelURL(cfg)}
+	if err := writeRuntime(cfg.StateDir, info); err != nil {
+		closeAll(listeners)
 		return err
 	}
 	defer removeRuntime(cfg.StateDir)
@@ -114,27 +182,33 @@ func serve(cfg config.Config) error {
 		ErrorLog:          logger,
 	}
 
-	token, err := secret.NewLinkToken(time.Now())
-	if err != nil {
-		listener.Close()
-		return err
-	}
-	signIn := cfg.URL() + "/auth?t=" + token
-	fmt.Fprintf(os.Stderr, "\n  devmesh panel   %s\n\n  Open this link (works once, for %d minutes):\n  %s\n\n  New link: dm ui link    Stop: Ctrl+C\n\n",
-		cfg.URL(), int(auth.LinkTTL/time.Minute), signIn)
 	if cfg.Open {
-		openBrowser(signIn)
+		// In a terminal: show the way in. As a service nothing is printed, so no sign-in link
+		// ever lands in a log; "dm ui" hands one out when somebody asks.
+		token, err := secret.NewLinkToken(time.Now())
+		if err != nil {
+			closeAll(listeners)
+			return err
+		}
+		link := info.URL + "/auth?t=" + token
+		fmt.Fprintf(os.Stderr, "\n  devmesh panel   %s\n\n  Open this link (works once, for %d minutes):\n  %s\n\n  New link: dm ui link    Stop: Ctrl+C\n\n",
+			info.URL, int(auth.LinkTTL/time.Minute), link)
+		openBrowser(link)
+	} else {
+		logger.Printf("devmesh panel %s listening at %s (sign in with: dm ui)", version, info.URL)
 	}
 
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	failed := make(chan error, 1)
-	go func() { failed <- httpServer.Serve(listener) }()
+	stopped := make(chan os.Signal, 1)
+	signal.Notify(stopped, os.Interrupt, syscall.SIGTERM)
+	failed := make(chan error, len(listeners))
+	for _, l := range listeners {
+		go func(l net.Listener) { failed <- httpServer.Serve(l) }(l)
+	}
 
 	select {
 	case err := <-failed:
 		return err
-	case <-stop:
+	case <-stopped:
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -142,22 +216,10 @@ func serve(cfg config.Config) error {
 	return sessions.Flush(time.Now())
 }
 
-// link prints a new sign-in link for the panel that is running.
-func link(cfg config.Config) error {
-	running, ok := readRuntime(cfg.StateDir)
-	if !ok {
-		return errors.New("the panel is not running (start it with: dm ui)")
+func closeAll(listeners []net.Listener) {
+	for _, l := range listeners {
+		l.Close()
 	}
-	secret, err := auth.LoadSecret(cfg.StateDir)
-	if err != nil {
-		return err
-	}
-	token, err := secret.NewLinkToken(time.Now())
-	if err != nil {
-		return err
-	}
-	fmt.Println(running.URL + "/auth?t=" + token)
-	return nil
 }
 
 // locale is the language this device is set to.

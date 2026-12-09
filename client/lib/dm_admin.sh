@@ -225,10 +225,10 @@ dm repoint <ip|host>    follow the hub to a new address (after "make restore"); 
 dm notify on|off|status push to the phone when Claude needs you on this machine (opt-in)
 
 Web panel
-dm ui [--port N] [--no-open]
-                        the mesh in a browser tab: machines, power, doors, ports, devices.
-                        Listens on this device only; opened with the one-time link it prints
-dm ui link              a new one-time link for a panel that is already running
+dm ui                   the mesh in a browser tab, at http://devmesh.localhost:7373 (this
+                        device only). It is kept running; "dm ui" opens it signed in
+dm ui link | status | stop
+                        a one-time sign-in link | is it running | stop it
 
 Networks that block UDP: dm falls back to the reverse tunnel (path B) automatically.
 EOF

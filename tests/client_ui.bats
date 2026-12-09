@@ -269,3 +269,44 @@ make_approver() {
   run bs_ui_target
   [ "$status" -ne 0 ]
 }
+
+@test "service: the systemd unit runs the panel in the foreground, only for a devmesh user" {
+  local unit="$REPO/client/systemd-user/devmesh-ui.service"
+  grep -qx 'ExecStart=/usr/local/bin/dm ui serve --no-open' "$unit"
+  grep -qx 'ConditionPathExists=/usr/local/share/devmesh/libexec/dm-ui' "$unit"
+  grep -qx 'ConditionPathExists=%h/.ssh/id_devmesh' "$unit"
+  grep -qx 'WantedBy=default.target' "$unit"
+}
+
+@test "service: a Termux shell starts the panel in the background; other shells do not" {
+  local bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\necho "dm $*" >>"%s/calls"\n' "$BATS_TEST_TMPDIR" >"$bin/dm"
+  chmod +x "$bin/dm"
+  PATH="$bin:$PATH" TERMUX_VERSION="" bash -ic ". '$REPO/client/shell/devmesh.sh'; sleep 0.3" 2>/dev/null
+  [ ! -e "$BATS_TEST_TMPDIR/calls" ]
+  PATH="$bin:$PATH" TERMUX_VERSION=0.118 bash -ic ". '$REPO/client/shell/devmesh.sh'; sleep 0.5" 2>/dev/null
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "dm ui start" ]
+}
+
+@test "service: a Termux install writes the boot script and restarts the panel" {
+  local prefix="$BATS_TEST_TMPDIR/usr"
+  mkdir -p "$prefix/bin" "$prefix/share/devmesh/libexec"
+  printf '#!/bin/sh\necho "dm $*" >>"%s/calls"\n' "$BATS_TEST_TMPDIR" >"$prefix/bin/dm"
+  chmod +x "$prefix/bin/dm"
+  export DM_DIST_DIR="$REPO/client" PREFIX="$prefix"
+  # shellcheck source=/dev/null
+  source "$REPO/client/lib/bootstrap_termux.sh"
+  # A bundle without the panel: nothing is started, an old boot script goes away.
+  mkdir -p "$HOME/.termux/boot"
+  : >"$HOME/.termux/boot/devmesh-ui"
+  termux_ui_start
+  [ ! -e "$HOME/.termux/boot/devmesh-ui" ]
+  [ ! -e "$BATS_TEST_TMPDIR/calls" ]
+  printf '#!/bin/sh\n' >"$prefix/share/devmesh/libexec/dm-ui"
+  chmod +x "$prefix/share/devmesh/libexec/dm-ui"
+  termux_ui_start
+  [ -x "$HOME/.termux/boot/devmesh-ui" ]
+  grep -qx "exec $prefix/bin/dm ui start" "$HOME/.termux/boot/devmesh-ui"
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "dm ui stop"$'\n'"dm ui start" ]
+}

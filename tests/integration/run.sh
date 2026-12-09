@@ -295,6 +295,15 @@ if compgen -G "$REPO/client/libexec/dm-ui-*" >/dev/null; then
     "[ \"\$(docker exec dm-lap /usr/local/share/devmesh/libexec/dm-ui version)\" = \"$(cat "$REPO/VERSION")\" ]"
   check "dm ui finds the installed panel" bash -c \
     "[ \"\$(docker exec -u dev dm-lap bash -lc 'dm ui version')\" = \"$(cat "$REPO/VERSION")\" ]"
+  check "the panel's user service is enabled for every user" x dm-lap test -L /etc/systemd/user/default.target.wants/devmesh-ui.service
+  eventually 30 "the installer left the panel running for the device's user, on loopback" \
+    x dm-lap curl -fsS -o /dev/null http://127.0.0.1:7373/signin
+  check "the panel answers by its friendly name and to nothing else" bash -c \
+    "docker exec dm-lap curl -fsS -o /dev/null -H 'Host: devmesh.localhost:7373' http://127.0.0.1:7373/signin &&
+     ! docker exec dm-lap curl -fsS -o /dev/null -H 'Host: evil.example' http://127.0.0.1:7373/signin"
+  check_not "the panel is not reachable from the mesh" x dm-pc2 curl -fsS -m 4 -o /dev/null http://10.73.0.2:7373/signin
+  check "dm ui link hands out a sign-in link for the running panel" bash -c \
+    "docker exec -u dev dm-lap bash -lc 'dm ui link' | grep -q ':7373/auth?t='"
 fi
 check "older machine: hooks present once" bash -c \
   "[ \"\$(docker exec dm-lap grep -c 'devmesh-node-fw' /etc/wireguard/devmesh.conf)\" = 2 ]"

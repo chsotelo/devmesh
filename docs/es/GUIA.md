@@ -249,7 +249,7 @@ Los mensajes salen en **inglés** por defecto. Para español usa `DM_LANG=es` (p
 | Actualizar `dm` | `dm update` |
 | Seguir al hub si cambió de dirección | `dm repoint <ip-o-host>` |
 | Aviso al celular cuando Claude te necesita | `dm notify on\|off\|status` |
-| La malla en una pestaña del navegador | `dm ui` · `dm ui link` |
+| La malla en una pestaña del navegador (`http://devmesh.localhost:7373`) | `dm ui` |
 | Ayuda | `dm help` |
 
 La integración con la shell agrega un solo alias, `m='dm go'`.
@@ -258,11 +258,15 @@ La integración con la shell agrega un solo alias, `m='dm go'`.
 
 ### `dm ui`: la malla en una pestaña del navegador
 
-```sh
-dm ui          # inicia el panel, imprime un enlace de un solo uso y lo abre
-dm ui link     # un enlace nuevo para un panel que ya está en marcha
-dm ui --port 7400 --no-open
 ```
+http://devmesh.localhost:7373
+```
+
+El panel se instala con el cliente y queda siempre en marcha en cada dispositivo, así que esa
+dirección responde siempre en el dispositivo que tienes en la mano. La primera vez en un
+navegador ejecuta `dm ui`: abre el panel ya con la sesión iniciada, y ese navegador queda con
+sesión (hasta un año, 90 días sin visitarlo). Guárdalo en marcadores o, en un teléfono, usa
+"Instalar aplicación" del navegador.
 
 - **Flota:** qué máquinas están encendidas y por dónde se llega a ellas; despertar, suspender, apagar.
 - **Puertas:** en un teléfono o tablet, abrir o cerrar su puerta con temporizador; en una
@@ -273,19 +277,31 @@ dm ui --port 7400 --no-open
 - **Ajustes:** este dispositivo, el hub, notificaciones, el firewall de la malla (solo
   lectura), tema, idioma y los navegadores con sesión.
 
-El panel escucha en el dispositivo donde lo inicias (`127.0.0.1:7373`) y en ningún otro lado.
-No hay contraseña: el enlace es la entrada, sirve una vez y durante cinco minutos, y el
-navegador que lo usó queda con sesión hasta 30 días (7 sin visitarlo). `Ajustes → Bloquear
-este navegador` la termina. Apagar una máquina y quitar un dispositivo piden su nombre;
-aprobar pide las huellas, igual que `dm approve`. Cada cambio queda escrito en
-`~/.local/state/devmesh/ui/audit.log`.
+| Quieres… | Escribe |
+|---|---|
+| Abrir el panel, con sesión | `dm ui` |
+| Un enlace de entrada, sin abrir el navegador | `dm ui link` |
+| Saber si corre · detenerlo · iniciarlo | `dm ui status` · `dm ui stop` · `dm ui start` |
+| Probarlo con dispositivos inventados | `dm ui serve --demo machine` (o `phone`) |
 
-En un teléfono, ejecuta `dm ui` en Termux, abre el enlace y usa "Instalar aplicación" del
-navegador para dejarlo en la pantalla de inicio. Para verlo sin una malla: `dm ui --demo machine` o `--demo phone`.
+Qué lo mantiene en marcha:
 
-Para ver el panel de una máquina sin pantalla, trae su puerto: en tu dispositivo, `dm port`,
-elige la máquina y el puerto 7373, y ejecuta `dm ui link` en esa máquina. El puerto también
-debe ser 7373 en tu lado (el panel solo responde a su propia dirección), así que detén antes un panel local.
+- **Linux:** el servicio de usuario `devmesh-ui.service` (`systemctl --user status devmesh-ui`).
+- **macOS:** el agente de launchd `net.devmesh.ui`.
+- **Android (Termux):** Android no tiene servicios para Termux, y la app de WireGuard no puede
+  iniciar nada en él. El panel arranca con la primera terminal de Termux y sigue mientras
+  Termux siga; con la app [Termux:Boot](https://wiki.termux.com/wiki/Termux:Boot) instalada
+  arranca también al encender el teléfono. Si Android lo detuvo, abrir Termux lo trae de vuelta.
+
+Sobre la dirección: todo nombre bajo `localhost` significa "este dispositivo", y los navegadores
+lo resuelven solos. No se toca ningún archivo hosts ni se anuncia nada en tu red.
+`http://127.0.0.1:7373` es el mismo panel. Cada dispositivo tiene su propio panel: la puerta de
+un teléfono se abre en el teléfono, con la llave del teléfono.
+
+No hay contraseña: la entrada es un enlace de un solo uso (cinco minutos) que solo consigue
+quien está en la terminal del dispositivo. `Ajustes → Bloquear este navegador` termina una
+sesión. Apagar una máquina y quitar un dispositivo piden su nombre; aprobar pide las huellas,
+igual que `dm approve`. Cada cambio queda escrito en `~/.local/state/devmesh/ui/audit.log`.
 
 ---
 

@@ -6,12 +6,18 @@ ports, devices and approvals. It is a small Go server that listens on **this dev
 devmesh itself; terminals and agents stay with Herdr.
 
 ```sh
-make ui          # build ui/bin/dm-ui for this machine
-dm ui            # start it; prints a one-time link and opens it
-dm ui link       # a new link for a panel that is already running
-dm ui --demo machine   # made-up devices, no mesh needed (also: --demo phone)
-make ui-check    # gofmt + go vet + go test -race
+make ui                      # build ui/bin/dm-ui for this machine
+dm ui                        # open it, signed in (starts it in the background if needed)
+dm ui link | status | stop   # a sign-in link | is it running | stop it
+dm ui serve                  # run it in this terminal (what the service runs)
+dm ui serve --demo machine   # made-up devices, no mesh needed (also: --demo phone)
+make ui-check                # gofmt + go vet + go test -race
 ```
+
+Installed with the client, it is kept running on every device at
+`http://devmesh.localhost:7373`: a systemd user unit on Linux
+(`client/systemd-user/devmesh-ui.service`), a launchd agent on macOS, and on Android the Termux
+shell hook plus a Termux:Boot script (`client/lib/bootstrap_*.sh`, `client/shell/devmesh.sh`).
 
 No dependencies beyond the Go standard library, and no build step for the front end.
 

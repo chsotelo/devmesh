@@ -366,8 +366,9 @@ dm_ui_bin() {
   return 1
 }
 
-# dm ui [link|--port N|--no-open] — the panel listens on this device only (127.0.0.1) and runs
-# "dm" as you; it is opened with a one-time link printed here.
+# dm ui [link|status|start|stop|serve] — the panel listens on this device only and runs "dm" as
+# you. The system keeps it running (systemd, launchd, or the Termux shell); "dm ui" opens it in
+# the browser already signed in.
 dm_ui() {
   local bin
   bin=$(dm_ui_bin) || dm_die "the web panel is not installed on this device (from a checkout: make ui)"

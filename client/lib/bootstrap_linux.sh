@@ -75,6 +75,27 @@ linux_install_client() {
   install -m 0644 "$DM_DIST_DIR"/systemd/* "$BS_SYSTEMD/system/"
   install -m 0644 "$DM_DIST_DIR"/systemd-user/* "$BS_SYSTEMD/user/"
   linux_mesh_firewall
+  linux_ui_service
+}
+
+# The web panel (dm ui) stays running as a service of each user who is a devmesh device here.
+# It is enabled for every user (the unit itself checks for the panel and for the user's devmesh
+# key) and restarted now for the users that have a session or linger, so an update runs the new
+# panel at once. Never fatal: the client works without the panel.
+linux_ui_service() {
+  local dir uid user home
+  [[ $(id -u) == 0 ]] || return 0
+  systemctl --global enable devmesh-ui.service >/dev/null 2>&1 || true
+  for dir in "${BS_RUN_USER:-/run/user}"/*; do
+    uid=${dir##*/}
+    [[ $uid =~ ^[0-9]+$ && $uid != 0 ]] || continue
+    user=$(id -nu "$uid" 2>/dev/null) || continue
+    home=$(getent passwd "$user" | cut -d: -f6)
+    [[ -n $home && -r $home/.ssh/id_devmesh.pub ]] || continue
+    sudo -u "$user" XDG_RUNTIME_DIR="$dir" systemctl --user daemon-reload >/dev/null 2>&1 || true
+    # restart: a missing panel makes the unit's own condition fail, which only stops it.
+    sudo -u "$user" XDG_RUNTIME_DIR="$dir" systemctl --user restart devmesh-ui.service >/dev/null 2>&1 || true
+  done
 }
 
 # Unattended updates (devmesh-node update): installs only bundles an approver signed.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/chsotelo/devmesh/ui/internal/audit"
 	"github.com/chsotelo/devmesh/ui/internal/auth"
+	"github.com/chsotelo/devmesh/ui/internal/config"
 	"github.com/chsotelo/devmesh/ui/internal/fleet"
 	"github.com/chsotelo/devmesh/ui/internal/i18n"
 	"github.com/chsotelo/devmesh/ui/internal/mesh"
@@ -86,7 +87,12 @@ func New(o Options) (*Server, error) {
 		static:   static,
 		signIns:  auth.NewLimiter(10, time.Minute),
 		changes:  auth.NewLimiter(90, time.Minute),
-		origins:  map[string]bool{"127.0.0.1:" + port: true, "localhost:" + port: true},
+		// Loopback by number, by its plain name and by the friendly one. Anything else in Host
+		// is another site pointing its own name at this device.
+		origins: map[string]bool{
+			"127.0.0.1:" + port: true, "[::1]:" + port: true,
+			"localhost:" + port: true, config.FriendlyHost + ":" + port: true,
+		},
 		// Cookies ignore the port: the name keeps two panels on one device apart.
 		cookie:  "dmui_" + port,
 		demo:    o.Demo,

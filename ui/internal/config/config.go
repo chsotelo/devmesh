@@ -16,12 +16,21 @@ import (
 // (and with it the installed app and the saved session) the same from one start to the next.
 const DefaultPort = 7373
 
-// Host is the only address the panel ever listens on.
-const Host = "127.0.0.1"
+// Host is the address the panel listens on: this device and nothing else. (The IPv6 loopback,
+// Host6, is added when the device has one, because the friendly name may resolve to it.)
+const (
+	Host  = "127.0.0.1"
+	Host6 = "::1"
+)
+
+// FriendlyHost is the name people type. Every name under "localhost" means "this device"
+// (RFC 6761): browsers resolve it to the loopback address by themselves, so nothing has to be
+// added to a hosts file and nothing is announced on the network.
+const FriendlyHost = "devmesh.localhost"
 
 // Config is everything the server needs to start.
 type Config struct {
-	Command  string // "serve", "link" or "version"
+	Command  string // "open", "serve", "start", "stop", "status", "link" or "version"
 	Port     int
 	DM       string // path of the dm client
 	StateDir string
@@ -32,29 +41,47 @@ type Config struct {
 // Addr is the listening address.
 func (c Config) Addr() string { return Host + ":" + strconv.Itoa(c.Port) }
 
-// URL is the panel's address in a browser.
+// Addr6 is the listening address on the IPv6 loopback.
+func (c Config) Addr6() string { return "[" + Host6 + "]:" + strconv.Itoa(c.Port) }
+
+// URL is the panel's address by number, which always works.
 func (c Config) URL() string { return "http://" + c.Addr() }
+
+// FriendlyURL is the panel's address by name.
+func (c Config) FriendlyURL() string { return "http://" + FriendlyHost + ":" + strconv.Itoa(c.Port) }
+
+// NeedsClient reports whether the command talks to the mesh (and so needs the dm client).
+func (c Config) NeedsClient() bool {
+	return c.Demo == "" && (c.Command == "serve" || c.Command == "start" || c.Command == "open")
+}
 
 // ErrHelp is returned when the user asked for the usage text.
 var ErrHelp = flag.ErrHelp
 
 const usage = `dm ui: the devmesh panel in a browser tab.
 
-  dm ui [--port N] [--no-open]   start the panel and open it
-  dm ui link                     print a new one-time link for a panel that is running
+  dm ui                 open the panel, signed in (starts it in the background if needed)
+  dm ui link            print a one-time sign-in link instead of opening the browser
+  dm ui status          is it running, and where
+  dm ui start | stop    start it in the background | stop it
+  dm ui serve           run it in this terminal (what the system service runs)
   dm ui version
 
-The panel listens on this device only (127.0.0.1) and does what "dm" does, as you.
+  --port N              port on this device (default 7373)
+  --no-open             do not open the browser
+
+The panel listens on this device only and does what "dm" does, as you. Once installed it is
+kept running for you, at http://devmesh.localhost:7373
 `
 
 // Parse reads the settings from args (without the program name) and the environment.
 func Parse(args []string, getenv func(string) string, stderr io.Writer) (Config, error) {
-	c := Config{Command: "serve", Open: true}
+	c := Config{Command: "open", Open: true}
 	if len(args) > 0 && len(args[0]) > 0 && args[0][0] != '-' {
 		c.Command, args = args[0], args[1:]
 	}
 	switch c.Command {
-	case "serve", "link", "version":
+	case "open", "serve", "start", "stop", "status", "link", "version":
 	case "help":
 		fmt.Fprint(stderr, usage)
 		return c, ErrHelp
@@ -103,7 +130,7 @@ func Parse(args []string, getenv func(string) string, stderr io.Writer) (Config,
 		// The demo never shares sessions or the audit log with the real panel.
 		c.StateDir = filepath.Join(c.StateDir, "demo")
 	}
-	if c.Command == "serve" && c.Demo == "" {
+	if c.NeedsClient() {
 		if c.DM == "" {
 			path, err := exec.LookPath("dm")
 			if err != nil {

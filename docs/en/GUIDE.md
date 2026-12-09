@@ -262,7 +262,7 @@ translation shows in English.
 | Update `dm` | `dm update` |
 | Follow a moved hub | `dm repoint <ip-or-host>` |
 | Phone push when Claude needs you | `dm notify on\|off\|status` |
-| The mesh in a browser tab | `dm ui` · `dm ui link` |
+| The mesh in a browser tab (`http://devmesh.localhost:7373`) | `dm ui` |
 | Help | `dm help` |
 
 The shell integration adds one alias, `m='dm go'`.
@@ -271,11 +271,14 @@ The shell integration adds one alias, `m='dm go'`.
 
 ### `dm ui`: the mesh in a browser tab
 
-```sh
-dm ui          # starts the panel, prints a one-time link and opens it
-dm ui link     # a new link for a panel that is already running
-dm ui --port 7400 --no-open
 ```
+http://devmesh.localhost:7373
+```
+
+The panel is installed with the client and kept running on each device, so that address always
+answers on the device you are holding. The first time on a browser, run `dm ui`: it opens the
+panel already signed in, and that browser stays signed in (up to a year, 90 days without
+visiting). Bookmark it, or on a phone use the browser's "Install app".
 
 - **Fleet:** which machines are on and how they are reached; wake, suspend, power off.
 - **Doors:** on a phone or tablet, open or close its door with a timer; on a machine, see
@@ -286,19 +289,31 @@ dm ui --port 7400 --no-open
 - **Settings:** this device, the hub, notifications, the mesh firewall (read only), theme,
   language, and the browsers that are signed in.
 
-The panel listens on the device you start it on (`127.0.0.1:7373`) and nowhere else. There is
-no password: the link is the way in, works once, for five minutes, and a browser that used it
-stays signed in for up to 30 days (7 without visiting). `Settings → Lock this browser` ends
-it. Powering off and removing a device ask for the device's name; approving asks for the
-fingerprints, exactly like `dm approve`. Every change is written to
-`~/.local/state/devmesh/ui/audit.log`.
+| You want to… | Type |
+|---|---|
+| Open the panel, signed in | `dm ui` |
+| A sign-in link, without opening a browser | `dm ui link` |
+| Is it running · stop it · start it | `dm ui status` · `dm ui stop` · `dm ui start` |
+| Try it with made-up devices | `dm ui serve --demo machine` (or `phone`) |
 
-On a phone, run `dm ui` in Termux, open the link, and use the browser's "Install app" to keep
-it on the home screen. To look around without a mesh: `dm ui --demo machine` or `--demo phone`.
+What keeps it running:
 
-To see the panel of a machine that has no screen, bring its port to you: on your own device,
-`dm port`, pick the machine and port 7373, then run `dm ui link` on that machine. The port must be
-7373 on your side too (the panel only answers to its own address), so stop a local panel first.
+- **Linux:** the user service `devmesh-ui.service` (`systemctl --user status devmesh-ui`).
+- **macOS:** the launchd agent `net.devmesh.ui`.
+- **Android (Termux):** Android has no services for Termux, and the WireGuard app cannot start
+  anything in it. The panel starts with the first Termux shell and stays up while Termux does;
+  with the [Termux:Boot](https://wiki.termux.com/wiki/Termux:Boot) app installed it also starts
+  when the phone boots. If Android stopped it, opening Termux brings it back.
+
+About the address: every name under `localhost` means "this device", and browsers resolve it
+by themselves. Nothing is added to a hosts file and nothing is announced on your network.
+`http://127.0.0.1:7373` is the same panel. Each device has its own panel: a phone's door is
+opened on the phone, with the phone's key.
+
+There is no password: the way in is a one-time link (five minutes) that only someone at the
+device's terminal can get. `Settings → Lock this browser` ends a session. Powering off and
+removing a device ask for the device's name; approving asks for the fingerprints, exactly like
+`dm approve`. Every change is written to `~/.local/state/devmesh/ui/audit.log`.
 
 ---
 

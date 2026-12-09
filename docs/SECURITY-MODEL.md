@@ -142,17 +142,24 @@ can do is what that user can already do in a terminal. What it must not do is le
 else (another user of the device, a web page open in the same browser, another device) act
 through it.
 
-- **Reach.** It listens on `127.0.0.1` only; there is no option to listen elsewhere. It refuses
-  to run as root. Requests whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` are
-  refused, which stops a web page that resolves its own name to the loopback address (DNS
-  rebinding).
+- **Reach.** It listens on the loopback addresses only (`127.0.0.1`, and `::1` where the device
+  has it); there is no option to listen elsewhere. It refuses to run as root. It is kept
+  running as a service of the user (a systemd user unit, a launchd agent, or the Termux shell),
+  never as a system service. Requests whose `Host` is not the loopback address, `localhost` or
+  `devmesh.localhost`, with the panel's port, are refused, which stops a web page that resolves
+  its own name to the loopback address (DNS rebinding). `devmesh.localhost` needs no
+  configuration: names under `localhost` are reserved for the device itself (RFC 6761), so the
+  friendly address adds no entry to a hosts file and announces nothing on the network.
 - **Signing in.** There is no password. `dm ui` and `dm ui link` print a link with a token: an
   HMAC over an expiry and a nonce, made with a 32-byte secret in the panel's state directory
   (mode 0600, directory 0700). Reading that secret is what lets someone in, so the people who
   can open the panel are the people who can already run `dm` as that user. A link works once,
-  for five minutes; ten bad attempts a minute are allowed.
+  for five minutes; ten bad attempts a minute are allowed. A panel running as a service prints
+  no link, so none ends up in a log.
 - **Sessions.** A random 256-bit id in an `HttpOnly`, `SameSite=Strict` cookie; only its SHA-256
-  is stored. 30 days at most, 7 without use. Cookies are shared by every port of a host, so the
+  is stored. A year at most, 90 days without use: the panel is always on and signing in again
+  means going to a terminal, so sessions are long and ended on purpose (`Lock this browser`,
+  `Sign out everywhere`). Cookies are shared by every port of a host, so the
   cookie's name carries the port, and `SameSite` is never what a change relies on (below).
 - **Changes.** Every change is a `POST` that must come from one of the panel's own pages: an
   `Origin` equal to the panel's exact address, `Sec-Fetch-Site: same-origin` when the browser
@@ -173,8 +180,10 @@ through it.
   `audit.log` in the state directory.
 - **Residual risk.** The panel is plain HTTP on the loopback address: another process of the
   same user, or root, can read the traffic and the secret, as it can read the user's devmesh
-  key. A browser extension with access to the page can act as the user. On a shared device,
-  lock the panel (`Settings → Lock this browser`) or stop it when you are done.
+  key. A browser extension with access to the page can act as the user. On a phone, any app
+  can connect to the loopback address: without a session it gets the sign-in page and nothing
+  else. On a shared device, lock the panel (`Settings → Lock this browser`) or stop it
+  (`dm ui stop`) when you are done.
 
 ## Trust dependencies
 

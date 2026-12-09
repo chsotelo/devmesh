@@ -131,7 +131,8 @@ func (p *panel) answer(w *httptest.ResponseRecorder) (int, reply) {
 
 func TestOnlyThisDevicesAddressIsServed(t *testing.T) {
 	p := newPanel(t, mesh.KindMachine)
-	for _, host := range []string{"evil.example", "127.0.0.1", "127.0.0.1:9999", "10.73.0.2:7373", "localhost.evil.example:7373"} {
+	for _, host := range []string{"evil.example", "127.0.0.1", "127.0.0.1:9999", "10.73.0.2:7373", "localhost.evil.example:7373",
+		"devmesh.localhost", "devmesh.localhost.evil.example:7373", "x.devmesh.localhost:7373", "devmesh.local:7373"} {
 		r := p.request("GET", "/", "")
 		r.Host = host
 		r.AddCookie(p.cookie)
@@ -139,11 +140,13 @@ func TestOnlyThisDevicesAddressIsServed(t *testing.T) {
 			t.Errorf("Host %q: %d, want 421", host, w.Code)
 		}
 	}
-	r := p.request("GET", "/", "")
-	r.Host = "localhost:7373"
-	r.AddCookie(p.cookie)
-	if w := p.do(r); w.Code != http.StatusOK {
-		t.Errorf("localhost: %d, want 200", w.Code)
+	for _, host := range []string{"localhost:7373", "devmesh.localhost:7373", "[::1]:7373"} {
+		r := p.request("GET", "/", "")
+		r.Host = host
+		r.AddCookie(p.cookie)
+		if w := p.do(r); w.Code != http.StatusOK {
+			t.Errorf("Host %q: %d, want 200", host, w.Code)
+		}
 	}
 }
 
@@ -174,7 +177,7 @@ func TestNothingWithoutSigningIn(t *testing.T) {
 	if w := p.do(r); w.Code != http.StatusSeeOther {
 		t.Errorf("forged cookie: %d, want a redirect", w.Code)
 	}
-	if w := p.get("/signin"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "dm ui link") {
+	if w := p.get("/signin"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "dm ui") {
 		t.Errorf("sign-in page: %d", w.Code)
 	}
 }
@@ -232,6 +235,7 @@ func TestChangesNeedOriginTokenAndJSON(t *testing.T) {
 		"no origin":             func(r *http.Request) { r.Header.Del("Origin") },
 		"another site":          func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") },
 		"another local port":    func(r *http.Request) { r.Header.Set("Origin", "http://127.0.0.1:3000") },
+		"another local name":    func(r *http.Request) { r.Header.Set("Origin", "http://devmesh.localhost:7373") },
 		"same-site, not origin": func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-site") },
 		"cross-site fetch":      func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") },
 		"no csrf token":         func(r *http.Request) { r.Header.Del(csrfHeader) },

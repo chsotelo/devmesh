@@ -44,6 +44,24 @@ termux_install_client() {
   bs_ensure_line "$HOME/.bashrc" "[ -r $share/shell/devmesh.sh ] && . $share/shell/devmesh.sh"
   termux_extra_keys
   termux_sweep_wg_conf
+  termux_ui_start
+}
+
+# Android has no service manager for Termux, so the web panel (dm ui) is started from the two
+# places that exist: every new Termux shell (shell/devmesh.sh) and, where the Termux:Boot app is
+# installed, the device's boot. After an install or update the running panel is replaced now.
+termux_ui_start() {
+  local boot="$HOME/.termux/boot"
+  [[ -x $TX_PREFIX/share/devmesh/libexec/dm-ui ]] || {
+    rm -f "$boot/devmesh-ui"
+    return 0
+  }
+  install -d "$boot"
+  printf '#!%s/bin/sh\n# Written by devmesh: the web panel starts with the device (Termux:Boot).\nexec %s/bin/dm ui start\n' \
+    "$TX_PREFIX" "$TX_PREFIX" >"$boot/devmesh-ui"
+  chmod 0700 "$boot/devmesh-ui"
+  "$TX_PREFIX/bin/dm" ui stop >/dev/null 2>&1 || true
+  "$TX_PREFIX/bin/dm" ui start >/dev/null 2>&1 || true
 }
 
 # A join that Android killed during the WireGuard import (SIGKILL skips the EXIT trap) leaves

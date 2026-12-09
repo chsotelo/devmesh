@@ -13,11 +13,11 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Command != "serve" || c.Port != DefaultPort || !c.Open || c.DM != "/opt/dm" || c.StateDir != "/state/devmesh/ui" {
+	if c.Command != "open" || c.Port != DefaultPort || !c.Open || c.DM != "/opt/dm" || c.StateDir != "/state/devmesh/ui" {
 		t.Errorf("config = %+v", c)
 	}
-	if c.URL() != "http://127.0.0.1:7373" {
-		t.Errorf("url = %s", c.URL())
+	if c.URL() != "http://127.0.0.1:7373" || c.FriendlyURL() != "http://devmesh.localhost:7373" {
+		t.Errorf("url = %s, friendly = %s", c.URL(), c.FriendlyURL())
 	}
 }
 
@@ -39,9 +39,17 @@ func TestDemoKeepsItsOwnState(t *testing.T) {
 	}
 }
 
-func TestLinkNeedsNoClient(t *testing.T) {
-	c, err := Parse([]string{"link"}, env(map[string]string{"XDG_STATE_HOME": "/state"}), io.Discard)
-	if err != nil || c.Command != "link" {
-		t.Errorf("config = %+v, err = %v", c, err)
+func TestOnlyCommandsThatReachTheMeshNeedTheClient(t *testing.T) {
+	for _, cmd := range []string{"link", "stop", "status", "version"} {
+		c, err := Parse([]string{cmd}, env(map[string]string{"XDG_STATE_HOME": "/state", "PATH": ""}), io.Discard)
+		if err != nil || c.Command != cmd || c.NeedsClient() {
+			t.Errorf("%s: config = %+v, err = %v", cmd, c, err)
+		}
+	}
+	for _, cmd := range []string{"open", "serve", "start"} {
+		c, err := Parse([]string{cmd}, env(map[string]string{"XDG_STATE_HOME": "/state", "DM_UI_DM": "/opt/dm"}), io.Discard)
+		if err != nil || !c.NeedsClient() || c.DM != "/opt/dm" {
+			t.Errorf("%s: config = %+v, err = %v", cmd, c, err)
+		}
 	}
 }

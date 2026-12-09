@@ -1,0 +1,17 @@
+[Unit]
+Description=devmesh: the web panel (dm ui), on this device only
+# Only where the panel is installed, and only for a user who is a devmesh device here.
+ConditionPathExists=/usr/local/share/devmesh/libexec/dm-ui
+ConditionPathExists=%h/.ssh/id_devmesh
+StartLimitIntervalSec=0
+
+[Service]
+# A panel started by hand ("dm ui" before the service existed) gives way to this one.
+ExecStartPre=-/usr/local/bin/dm ui stop
+ExecStart=/usr/local/bin/dm ui serve --no-open
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
