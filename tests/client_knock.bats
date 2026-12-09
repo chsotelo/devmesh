@@ -16,9 +16,14 @@ setup() {
 }
 
 teardown() {
-  local p=$(dirname "$DM_CONF")/door/sshd.pid
-  if [[ -r $p ]]; then kill "$(cat "$p")" 2>/dev/null || true; fi
-  /usr/bin/pkill -f "dm-door-timer [0-9]* [^ ]* $(dirname "$DM_CONF")/door" 2>/dev/null || true
+  local d f
+  d=$(dirname "$DM_CONF")/door
+  for f in "$d/sshd.pid" "$d/timer.pid"; do
+    if [[ -r $f ]]; then
+      pkill -P "$(cat "$f")" 2>/dev/null || true
+      kill "$(cat "$f")" 2>/dev/null || true
+    fi
+  done
 }
 
 pubof() { awk '{print $1 " " $2}' "$1.pub"; }
