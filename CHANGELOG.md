@@ -7,6 +7,20 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-09
+
+### Fixed
+
+- The panel installed as an app on a phone or tablet answered "forbidden". A page was served
+  to a visit started outside the panel only when the browser described it in one exact way,
+  and an installed app does not. A page is now refused only when another site loads it into
+  a frame, a script or an image.
+
+### Added
+
+- Every request the panel refuses is written to `panel.log` (in its state directory) with
+  what the browser said about it, so the reason for a refusal can be read instead of guessed.
+
 ## [0.15.3] - 2026-12-09
 
 ### Fixed

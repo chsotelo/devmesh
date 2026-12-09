@@ -328,14 +328,36 @@ func TestOtherSitesCannotLoadFragmentsOrEmbedPages(t *testing.T) {
 	if w := p.do(r); w.Code != http.StatusForbidden {
 		t.Errorf("cross-site embed: %d, want 403", w.Code)
 	}
-	// A link from elsewhere (the terminal, a chat) is a navigation: allowed.
-	r = p.request("GET", "/devices", "")
-	r.AddCookie(p.cookie)
-	r.Header.Set("Sec-Fetch-Site", "cross-site")
-	r.Header.Set("Sec-Fetch-Mode", "navigate")
-	r.Header.Set("Sec-Fetch-Dest", "document")
-	if w := p.do(r); w.Code != http.StatusOK {
-		t.Errorf("navigation: %d, want 200", w.Code)
+	for _, dest := range []string{"iframe", "frame", "embed", "object", "script", "image", "style"} {
+		r = p.request("GET", "/devices", "")
+		r.AddCookie(p.cookie)
+		r.Header.Set("Sec-Fetch-Site", "same-site")
+		r.Header.Set("Sec-Fetch-Dest", dest)
+		if w := p.do(r); w.Code != http.StatusForbidden {
+			t.Errorf("loaded by another site as %s: %d, want 403", dest, w.Code)
+		}
+	}
+	// Every way a browser opens the panel from outside it is let in: a link from the terminal or
+	// a chat, a home-screen icon, an installed app, a service worker passing the visit on.
+	for _, h := range [][3]string{
+		{"cross-site", "navigate", "document"},
+		{"same-site", "navigate", "document"},
+		{"cross-site", "same-origin", "document"},
+		{"cross-site", "navigate", "empty"},
+		{"cross-site", "", ""},
+	} {
+		r = p.request("GET", "/devices", "")
+		r.AddCookie(p.cookie)
+		r.Header.Set("Sec-Fetch-Site", h[0])
+		if h[1] != "" {
+			r.Header.Set("Sec-Fetch-Mode", h[1])
+		}
+		if h[2] != "" {
+			r.Header.Set("Sec-Fetch-Dest", h[2])
+		}
+		if w := p.do(r); w.Code != http.StatusOK {
+			t.Errorf("visit with site=%q mode=%q dest=%q: %d, want 200", h[0], h[1], h[2], w.Code)
+		}
 	}
 }
 

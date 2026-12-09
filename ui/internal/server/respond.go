@@ -100,6 +100,7 @@ func (s *Server) action(name string, do func(w http.ResponseWriter, r *http.Requ
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := s.newPage(r, "")
 		if !s.sameOrigin(r) || !isJSON(r) {
+			s.refused(r, "change from elsewhere")
 			writeJSON(w, http.StatusForbidden, reply{Message: p.T("error.forbidden")})
 			return
 		}
@@ -110,6 +111,7 @@ func (s *Server) action(name string, do func(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		if !s.sessions.CSRFValid(id, r.Header.Get(csrfHeader)) {
+			s.refused(r, "change without the session's token")
 			writeJSON(w, http.StatusForbidden, reply{Message: p.T("error.forbidden")})
 			return
 		}

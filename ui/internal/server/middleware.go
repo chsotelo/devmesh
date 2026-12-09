@@ -34,6 +34,7 @@ func (s *Server) protected(next http.Handler) http.Handler {
 		// A page of another site that resolves its own name to 127.0.0.1 (DNS rebinding) arrives
 		// with that name in Host: it gets nothing.
 		if !s.origins[r.Host] {
+			s.refused(r, "host")
 			http.Error(w, "this address is not served here", http.StatusMisdirectedRequest)
 			return
 		}
@@ -76,16 +77,39 @@ func withSession(r *http.Request, id string) *http.Request {
 // from tools, which carry no cookie of a victim either).
 func fetchSite(r *http.Request) string { return r.Header.Get("Sec-Fetch-Site") }
 
-func isNavigation(r *http.Request) bool {
-	return r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Mode") == "navigate" &&
-		r.Header.Get("Sec-Fetch-Dest") == "document"
+// refused notes a request the panel turned down, with what the browser said about it and
+// nothing secret: enough to tell why a browser was refused, from panel.log.
+func (s *Server) refused(r *http.Request, why string) {
+	_, cookieErr := r.Cookie(s.cookie)
+	s.log.Printf("refused (%s): %s %s host=%q site=%q mode=%q dest=%q origin=%q cookie=%t",
+		why, r.Method, r.URL.Path, r.Host, fetchSite(r), r.Header.Get("Sec-Fetch-Mode"),
+		r.Header.Get("Sec-Fetch-Dest"), r.Header.Get("Origin"), cookieErr == nil)
 }
 
-// page serves a full page to a signed-in browser. Another site may link to it (a navigation),
-// but may not load it any other way.
+// embedded reports whether another site is loading the request into something of its own: a
+// frame, a script, an image... That is the only way of asking for a page that is refused.
+//
+// Everything else is let through, because browsers start visits to the panel in many ways that
+// are "another site" to them: the link "dm ui" opens, a home-screen icon, an installed app, a
+// service worker passing the visit on. None of them lets another site read the answer (there
+// is no CORS here), and a page is only ever read: changes have their own checks.
+func embedded(r *http.Request) bool {
+	switch fetchSite(r) {
+	case "", "same-origin", "none":
+		return false
+	}
+	switch r.Header.Get("Sec-Fetch-Dest") {
+	case "", "document", "empty":
+		return false
+	}
+	return true
+}
+
+// page serves a full page to a signed-in browser.
 func (s *Server) page(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if site := fetchSite(r); site != "" && site != "same-origin" && site != "none" && !isNavigation(r) {
+		if embedded(r) {
+			s.refused(r, "embedded page")
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -103,6 +127,7 @@ func (s *Server) page(next http.HandlerFunc) http.Handler {
 func (s *Server) partial(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if site := fetchSite(r); site != "" && site != "same-origin" {
+			s.refused(r, "fragment from elsewhere")
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}

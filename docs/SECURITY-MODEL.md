@@ -167,6 +167,11 @@ through it.
   `Origin` equal to the panel's exact address, `Sec-Fetch-Site: same-origin` when the browser
   sends it, a JSON content type (which a cross-origin form cannot send), and a token derived
   from the session id. Another local web app, on another port, fails all of them.
+- **Reading pages.** A page is refused only when another site loads it into something of its
+  own (a frame, a script, an image), which `Sec-Fetch-Dest` tells; frames are also forbidden
+  by `frame-ancestors 'none'`. Any other visit is served to a signed-in browser: browsers start
+  visits in many ways they call cross-site (a link from the terminal, an installed app), and
+  another site can never read the answer. Every refusal is logged in `panel.log`.
 - **What the page may load.** `Content-Security-Policy: default-src 'none'` with only the
   panel's own scripts, styles and images; no inline code or styles exist (a test enforces it),
   no frames, no form targets elsewhere. Text from the hub or from machines reaches the page
