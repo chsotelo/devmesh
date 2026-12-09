@@ -1,0 +1,13 @@
+{{define "content"}}
+<header class="page-head">
+  <div>
+    <h1 class="page-head__title">{{.T "doors.title"}}</h1>
+    <p class="page-head__lead">{{.T "doors.lead"}}</p>
+  </div>
+</header>
+<div data-partial="/partials/doors" data-every="15" data-load>
+  {{template "fragment-doors" .}}
+</div>
+{{end}}
+
+{{define "dialogs"}}{{end}}

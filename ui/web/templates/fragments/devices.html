@@ -1,0 +1,32 @@
+{{/* Every device of the mesh, with the way to take one out. */}}
+{{define "fragment-devices"}}
+{{if .Err}}
+<p class="notice notice--danger"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>{{.Err}}</span></p>
+{{end}}
+<section class="section" aria-labelledby="devices-all">
+  <header class="section__head">
+    <h2 class="section__title" id="devices-all">{{.T "devices.all"}}</h2>
+    <span class="count">{{len .Devices}}</span>
+  </header>
+  <ul class="list">
+    {{range .Devices}}
+    <li class="list__row" {{if .Colour}}data-colour="{{.Colour}}"{{end}}>
+      <span class="list__icon list__icon--tinted" aria-hidden="true">
+        <svg class="icon"><use href="#{{if eq .Kind "machine"}}i-laptop{{else}}i-phone{{end}}"/></svg>
+      </span>
+      <div class="list__main">
+        <p class="list__title">{{.Name}} {{if .IsSelf}}<span class="tag">{{$.T "fleet.this_device"}}</span>{{end}}</p>
+        <p class="list__sub">{{.KindLabel}}{{if .IP}} · {{.IP}}{{end}}{{if .LAN}} · {{.LAN}}{{end}}</p>
+      </div>
+      <div class="list__end">
+        {{if not .IsSelf}}
+        <button class="btn btn--ghost btn--icon btn--quiet-danger" type="button" data-open-dialog="dialog-remove" data-fill-name="{{.Name}}" aria-label="{{$.T "remove.action" .Name}}">
+          <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>
+        </button>
+        {{end}}
+      </div>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}

@@ -1,0 +1,63 @@
+/* Toasts: the short answer to an action, above everything, out of the way of the thumb. */
+
+.toasts {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 50;
+  display: grid;
+  gap: var(--space-2);
+  width: min(380px, calc(100vw - var(--space-8)));
+  pointer-events: none;
+}
+
+.toast {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--success);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  pointer-events: auto;
+  animation: toast-in var(--slow) var(--ease);
+}
+
+.toast .icon {
+  color: var(--success);
+}
+
+.toast--error {
+  border-left-color: var(--danger);
+}
+
+.toast--error .icon {
+  color: var(--danger);
+}
+
+.toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@media (max-width: 860px) {
+  .toasts {
+    left: var(--space-4);
+    right: var(--space-4);
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    width: auto;
+  }
+}

@@ -7,6 +7,26 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `dm ui`: the mesh in a browser tab. Fleet (which machines are on, wake, suspend, power off),
+  doors into phones, ports, devices (add, approve, remove, trust) and settings, in English and
+  Spanish, light and dark, for phones and desktops; it can be installed as an app from the
+  browser. It is a Go server (`ui/`, standard library only) that listens on `127.0.0.1` only,
+  opens with a one-time link (`dm ui link` prints a new one), and does what `dm` does, as you.
+  `dm ui --demo machine|phone` shows it with made-up devices. See `ui/README.md` and "The web
+  panel" in `docs/SECURITY-MODEL.md`.
+- `dm _ui <verb>`: the non-interactive interface the panel is built on (rows of tab-separated
+  fields, validated arguments, no key ever printed).
+- The client bundle can carry the panel for linux-amd64, linux-arm64, darwin-arm64,
+  darwin-amd64 and android-arm64 (`make ui-dist`); each device installs the one that fits it.
+  `make hub` builds them when Go is installed and ships the shell client alone when it is not.
+
+### Changed
+
+- `dm port`, `dm add` and `dm rm` share their non-interactive part with the panel
+  (`dm_port_start`, `dm_add_request`, `dm_rm_device`). What they do and print is the same.
+
 ## [0.14.0] - 2026-11-14
 
 ### Added

@@ -1,0 +1,65 @@
+{{define "content"}}
+<header class="page-head">
+  <div>
+    <h1 class="page-head__title">{{.T "settings.title"}}</h1>
+    <p class="page-head__lead">{{.T "settings.lead"}}</p>
+  </div>
+</header>
+
+<section class="section" aria-labelledby="settings-device">
+  <header class="section__head"><h2 class="section__title" id="settings-device">{{.T "settings.this_device"}}</h2></header>
+  <div class="card card--pad">
+    <dl class="facts facts--wide">
+      <div class="facts__row"><dt>{{.T "fact.name"}}</dt><dd>{{.Self.Name}}</dd></div>
+      <div class="facts__row"><dt>{{.T "fact.kind"}}</dt><dd>{{.T (print "kind." .Self.Kind)}}</dd></div>
+      {{if .Self.IP}}<div class="facts__row"><dt>{{.T "fact.mesh_address"}}</dt><dd>{{.Self.IP}}</dd></div>{{end}}
+      {{if .Self.Platform}}<div class="facts__row"><dt>{{.T "fact.system"}}</dt><dd>{{.Self.Platform}}</dd></div>{{end}}
+      {{if .Self.Version}}<div class="facts__row"><dt>{{.T "fact.client"}}</dt><dd>devmesh {{.Self.Version}}</dd></div>{{end}}
+      {{if .Self.Hub}}<div class="facts__row"><dt>{{.T "fact.hub"}}</dt><dd>{{.Self.Hub}}</dd></div>{{end}}
+    </dl>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="settings-look">
+  <header class="section__head"><h2 class="section__title" id="settings-look">{{.T "settings.look"}}</h2></header>
+  <div class="card card--pad stack">
+    <fieldset class="segmented">
+      <legend class="field__label">{{.T "settings.theme"}}</legend>
+      <div class="segmented__options" data-theme-picker>
+        <label class="segmented__option"><input type="radio" name="theme" value="auto"><span>{{.T "theme.auto"}}</span></label>
+        <label class="segmented__option"><input type="radio" name="theme" value="light"><span>{{.T "theme.light"}}</span></label>
+        <label class="segmented__option"><input type="radio" name="theme" value="dark"><span>{{.T "theme.dark"}}</span></label>
+      </div>
+    </fieldset>
+    <div class="field">
+      <span class="field__label">{{.T "settings.language"}}</span>
+      <div class="row">
+        {{range .Languages}}
+        <button class="btn btn--small {{if eq . $.Lang}}btn--selected{{end}}" type="button" data-action="/api/language" data-f-lang="{{.}}" {{if eq . $.Lang}}aria-pressed="true"{{else}}aria-pressed="false"{{end}}>{{$.T (print "lang." .)}}</button>
+        {{end}}
+      </div>
+    </div>
+  </div>
+</section>
+
+<div data-partial="/partials/settings" data-every="30" data-load>
+  {{template "fragment-settings" .}}
+</div>
+
+<section class="section" aria-labelledby="settings-access">
+  <header class="section__head"><h2 class="section__title" id="settings-access">{{.T "settings.access"}}</h2></header>
+  <div class="card card--pad stack">
+    <p class="card__text">{{.T "settings.access_text"}}</p>
+    <div class="row">
+      <button class="btn" type="button" data-action="/api/lock">
+        <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>{{.T "settings.lock"}}
+      </button>
+      <button class="btn btn--quiet-danger" type="button" data-action="/api/lock-all">{{.T "settings.lock_all"}}</button>
+    </div>
+  </div>
+</section>
+
+<p class="help">{{.T "settings.about" .Version}}</p>
+{{end}}
+
+{{define "dialogs"}}{{end}}

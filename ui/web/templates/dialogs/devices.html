@@ -1,0 +1,119 @@
+{{/* Dialogs of the devices page: add, the join line, approve, remove. */}}
+{{define "dialog-invite"}}
+<dialog class="dialog" id="dialog-invite" aria-labelledby="dialog-invite-title">
+  <form class="dialog__form" method="dialog" data-action="/api/invite" data-then-dialog="dialog-invite-result">
+    <header class="dialog__head">
+      <h2 class="dialog__title" id="dialog-invite-title">{{.T "devices.add"}}</h2>
+    </header>
+    <div class="dialog__body">
+      <p>{{.T "invite.text"}}</p>
+      <label class="field">
+        <span class="field__label">{{.T "invite.name"}}</span>
+        <input class="input" name="name" required maxlength="16" pattern="[a-z][a-z0-9\-]{0,15}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="{{.T "invite.name_example"}}">
+        <span class="field__hint">{{.T "invite.name_hint"}}</span>
+      </label>
+      <label class="field">
+        <span class="field__label">{{.T "invite.lan"}} <span class="field__optional">{{.T "form.optional"}}</span></span>
+        <input class="input" name="lan" maxlength="16" pattern="[a-z0-9][a-z0-9\-]{0,15}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="{{.T "invite.lan_example"}}">
+        <span class="field__hint">{{.T "invite.lan_hint"}}</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="watch">
+        <span><span class="check__label">{{.T "invite.watch"}}</span><span class="field__hint">{{.T "invite.watch_hint"}}</span></span>
+      </label>
+    </div>
+    <footer class="dialog__foot">
+      <button class="btn btn--ghost" type="button" data-close-dialog>{{.T "action.cancel"}}</button>
+      <button class="btn btn--primary" type="submit">{{.T "invite.create"}}</button>
+    </footer>
+  </form>
+</dialog>
+{{end}}
+
+{{define "dialog-invite-result"}}
+<dialog class="dialog dialog--wide" id="dialog-invite-result" aria-labelledby="dialog-invite-result-title">
+  <div class="dialog__form">
+    <header class="dialog__head">
+      <h2 class="dialog__title" id="dialog-invite-result-title">{{.T "invite.ready"}}</h2>
+      <p class="dialog__subject" data-slot="name"></p>
+    </header>
+    <div class="dialog__body">
+      <p>{{.T "invite.ready_text"}}</p>
+      <div class="copybox">
+        <code class="copybox__text" data-slot="join" id="invite-join"></code>
+        <button class="btn btn--primary btn--small" type="button" data-copy-from="invite-join">
+          <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>{{.T "action.copy"}}
+        </button>
+      </div>
+      <img class="qr" data-slot-src="qr" alt="{{.T "invite.qr_alt"}}" width="220" height="220" hidden>
+      <p class="help help--inline" data-slot="notes"></p>
+      <p class="help help--inline">{{.T "invite.next"}}</p>
+    </div>
+    <footer class="dialog__foot">
+      <button class="btn btn--primary" type="button" data-close-dialog>{{.T "action.done"}}</button>
+    </footer>
+  </div>
+</dialog>
+{{end}}
+
+{{define "dialog-approve"}}
+<dialog class="dialog" id="dialog-approve" aria-labelledby="dialog-approve-title">
+  <form class="dialog__form" method="dialog" data-action="/api/approve">
+    <header class="dialog__head">
+      <h2 class="dialog__title" id="dialog-approve-title">{{.T "approve.title"}}</h2>
+      <p class="dialog__subject" data-slot="name"></p>
+    </header>
+    <div class="dialog__body">
+      <p>{{.T "approve.text"}}</p>
+      <label class="field" data-if="client signer">
+        <span class="field__label">{{.T "approve.client_code"}}</span>
+        <input class="input input--code" name="client_code" required minlength="16" maxlength="16" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      </label>
+      <label class="field" data-if="host">
+        <span class="field__label">{{.T "approve.host_code"}}</span>
+        <input class="input input--code" name="host_code" required minlength="16" maxlength="16" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      </label>
+      <label class="check">
+        <input type="checkbox" name="signer">
+        <span><span class="check__label">{{.T "approve.signer"}}</span><span class="field__hint">{{.T "approve.signer_hint"}}</span></span>
+      </label>
+      <input type="hidden" name="name" data-fill="name">
+    </div>
+    <footer class="dialog__foot">
+      <button class="btn btn--ghost" type="button" data-close-dialog>{{.T "action.cancel"}}</button>
+      <button class="btn btn--primary" type="submit">{{.T "approve.sign"}}</button>
+    </footer>
+  </form>
+</dialog>
+{{end}}
+
+{{define "dialog-remove"}}
+<dialog class="dialog" id="dialog-remove" aria-labelledby="dialog-remove-title">
+  <form class="dialog__form" method="dialog" data-action="/api/remove">
+    <header class="dialog__head">
+      <h2 class="dialog__title" id="dialog-remove-title">{{.T "remove.title"}}</h2>
+      <p class="dialog__subject" data-slot="name"></p>
+    </header>
+    <div class="dialog__body">
+      <p class="notice notice--danger"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>{{.T "remove.text"}}</span></p>
+      <label class="field">
+        <span class="field__label">{{.T "confirm.type_name"}}</span>
+        <input class="input" name="confirm" required autocomplete="off" autocapitalize="none" spellcheck="false" data-must-equal="name">
+      </label>
+      <details class="details">
+        <summary>{{.T "remove.code_summary"}}</summary>
+        <label class="field">
+          <span class="field__label">{{.T "remove.code"}} <span class="field__optional">{{.T "form.optional"}}</span></span>
+          <input class="input input--code" name="code" minlength="16" maxlength="16" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+          <span class="field__hint">{{.T "remove.code_hint"}}</span>
+        </label>
+      </details>
+      <input type="hidden" name="name" data-fill="name">
+    </div>
+    <footer class="dialog__foot">
+      <button class="btn btn--ghost" type="button" data-close-dialog>{{.T "action.cancel"}}</button>
+      <button class="btn btn--danger" type="submit">{{.T "remove.confirm"}}</button>
+    </footer>
+  </form>
+</dialog>
+{{end}}

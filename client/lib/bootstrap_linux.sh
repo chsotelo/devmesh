@@ -68,6 +68,7 @@ linux_install_client() {
   rm -rf "$BS_PREFIX/share/devmesh/lib" "$BS_PREFIX/share/devmesh/tmux" "$BS_PREFIX/share/devmesh/shell"
   bs_remove_legacy "$BS_PREFIX/share/devmesh"
   cp -R "$DM_DIST_DIR/lib" "$DM_DIST_DIR/tmux" "$DM_DIST_DIR/shell" "$BS_PREFIX/share/devmesh/"
+  bs_install_ui "$BS_PREFIX/share/devmesh"
   printf '%s\n' "$DM_VERSION" >"$BS_PREFIX/share/devmesh/VERSION"
   chmod -R u=rwX,go=rX "$BS_PREFIX/share/devmesh"
   install -d "$BS_SYSTEMD/system" "$BS_SYSTEMD/user"

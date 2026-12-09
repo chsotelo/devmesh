@@ -1,0 +1,29 @@
+{{/* What every page loads. Styles go from general to specific; nothing is inline. */}}
+{{define "head"}}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="robots" content="noindex">
+  <title>{{.Title}} · devmesh</title>
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/layout.css">
+  <link rel="stylesheet" href="/static/css/components/nav.css">
+  <link rel="stylesheet" href="/static/css/components/button.css">
+  <link rel="stylesheet" href="/static/css/components/card.css">
+  <link rel="stylesheet" href="/static/css/components/badge.css">
+  <link rel="stylesheet" href="/static/css/components/form.css">
+  <link rel="stylesheet" href="/static/css/components/dialog.css">
+  <link rel="stylesheet" href="/static/css/components/toast.css">
+  <link rel="stylesheet" href="/static/css/components/list.css">
+  <link rel="stylesheet" href="/static/css/components/notice.css">
+  <link rel="stylesheet" href="/static/css/components/skeleton.css">
+  <link rel="stylesheet" href="/static/css/pages/fleet.css">
+  <link rel="stylesheet" href="/static/css/pages/doors.css">
+  <link rel="stylesheet" href="/static/css/pages/signin.css">
+  <script src="/static/js/theme.js"></script>
+{{end}}

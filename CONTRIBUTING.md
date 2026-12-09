@@ -9,7 +9,8 @@ make check        # shellcheck + shfmt -i 2 -ci + bats
 make integration  # real hub and machines in containers (requires Docker)
 ```
 
-Both must pass.
+Both must pass. For changes under `ui/` (the web panel), also run `make ui-check`
+(gofmt, go vet, go test -race); its layout and rules are in `ui/README.md`.
 
 ## Rules
 

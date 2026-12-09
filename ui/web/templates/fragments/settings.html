@@ -1,0 +1,83 @@
+{{/* The parts of settings that are read from the mesh: hub, notifications, firewall, browsers. */}}
+{{define "fragment-settings"}}
+{{if not .Loaded}}
+<div class="card skeleton skeleton--block" aria-hidden="true"></div>
+{{else}}
+<section class="section" aria-labelledby="settings-hub">
+  <header class="section__head">
+    <h2 class="section__title" id="settings-hub">{{.T "settings.hub"}}</h2>
+    <span class="pill pill--{{.Hub.State}} section__aside">{{.Hub.Label}}</span>
+  </header>
+  <div class="card card--pad">
+    <dl class="facts facts--wide">
+      {{if .Self.Hub}}<div class="facts__row"><dt>{{.T "fact.address"}}</dt><dd>{{.Self.Hub}}</dd></div>{{end}}
+      {{if .HubVer}}<div class="facts__row"><dt>{{.T "fact.hub_version"}}</dt><dd>devmesh {{.HubVer}}</dd></div>{{end}}
+      <div class="facts__row"><dt>{{.T "fact.trust"}}</dt><dd>{{if eq .Self.Trust "signed"}}{{.T "trust.signed"}}{{else}}{{.T "trust.open"}}{{end}}</dd></div>
+    </dl>
+  </div>
+</section>
+
+{{if ne .Notify "unavailable"}}
+<section class="section" aria-labelledby="settings-notify">
+  <header class="section__head">
+    <h2 class="section__title" id="settings-notify">{{.T "notify.title"}}</h2>
+    <span class="pill pill--{{if eq .Notify "on"}}on{{else}}off{{end}} section__aside">{{if eq .Notify "on"}}{{.T "notify.on"}}{{else}}{{.T "notify.off"}}{{end}}</span>
+  </header>
+  <div class="card card--pad stack">
+    <p class="card__text">{{.T "notify.text"}}</p>
+    <div class="row">
+      {{if eq .Notify "on"}}
+      <button class="btn" type="button" data-action="/api/notify" data-f-state="off">
+        <svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>{{.T "notify.turn_off"}}
+      </button>
+      {{else}}
+      <button class="btn btn--primary" type="button" data-action="/api/notify" data-f-state="on">
+        <svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>{{.T "notify.turn_on"}}
+      </button>
+      {{end}}
+    </div>
+  </div>
+</section>
+{{end}}
+
+{{if .Firewall.Supported}}
+<section class="section" aria-labelledby="settings-firewall">
+  <header class="section__head"><h2 class="section__title" id="settings-firewall">{{.T "firewall.title"}}</h2></header>
+  <div class="card card--pad stack">
+    <p class="card__text">{{.T "firewall.text"}}</p>
+    <ul class="tags">
+      {{range .Firewall.Open}}<li class="tag tag--plain"><code>{{.Rule}}</code>{{if .Label}} · {{.Label}}{{end}}</li>{{end}}
+    </ul>
+    <h3 class="card__label">{{.T "firewall.lans"}}</h3>
+    {{if .Firewall.LANs}}
+    <ul class="tags">
+      {{range .Firewall.LANs}}<li class="tag tag--plain"><code>{{.CIDR}}</code></li>{{end}}
+    </ul>
+    {{else}}
+    <p class="card__text">{{.T "firewall.no_lans"}}</p>
+    {{end}}
+    <p class="help help--inline">{{.T "firewall.help"}}</p>
+  </div>
+</section>
+{{end}}
+
+<section class="section" aria-labelledby="settings-browsers">
+  <header class="section__head">
+    <h2 class="section__title" id="settings-browsers">{{.T "settings.browsers"}}</h2>
+    <span class="count">{{len .Sessions}}</span>
+  </header>
+  <ul class="list">
+    {{range .Sessions}}
+    <li class="list__row">
+      <span class="list__icon" aria-hidden="true"><svg class="icon"><use href="#i-globe"/></svg></span>
+      <div class="list__main">
+        <p class="list__title list__title--clip">{{if .Agent}}{{.Agent}}{{else}}{{$.T "settings.unknown_browser"}}{{end}}</p>
+        <p class="list__sub">{{$.T "settings.signed_in" .Created}} · {{$.T "settings.last_seen" .LastSeen}}</p>
+      </div>
+      <div class="list__end">{{if .Current}}<span class="tag">{{$.T "settings.this_browser"}}</span>{{end}}</div>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+{{end}}

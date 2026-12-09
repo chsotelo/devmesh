@@ -262,9 +262,43 @@ translation shows in English.
 | Update `dm` | `dm update` |
 | Follow a moved hub | `dm repoint <ip-or-host>` |
 | Phone push when Claude needs you | `dm notify on\|off\|status` |
+| The mesh in a browser tab | `dm ui` · `dm ui link` |
 | Help | `dm help` |
 
 The shell integration adds one alias, `m='dm go'`.
+
+---
+
+### `dm ui`: the mesh in a browser tab
+
+```sh
+dm ui          # starts the panel, prints a one-time link and opens it
+dm ui link     # a new link for a panel that is already running
+dm ui --port 7400 --no-open
+```
+
+- **Fleet:** which machines are on and how they are reached; wake, suspend, power off.
+- **Doors:** on a phone or tablet, open or close its door with a timer; on a machine, see
+  which doors are open and how to enter.
+- **Ports:** a machine's listening ports, opened on this device with one tap (`dm port`).
+- **Devices:** add a device (join line and QR), approve one that is waiting by typing the end
+  of its fingerprints, remove one; this device's own fingerprints and approvers.
+- **Settings:** this device, the hub, notifications, the mesh firewall (read only), theme,
+  language, and the browsers that are signed in.
+
+The panel listens on the device you start it on (`127.0.0.1:7373`) and nowhere else. There is
+no password: the link is the way in, works once, for five minutes, and a browser that used it
+stays signed in for up to 30 days (7 without visiting). `Settings → Lock this browser` ends
+it. Powering off and removing a device ask for the device's name; approving asks for the
+fingerprints, exactly like `dm approve`. Every change is written to
+`~/.local/state/devmesh/ui/audit.log`.
+
+On a phone, run `dm ui` in Termux, open the link, and use the browser's "Install app" to keep
+it on the home screen. To look around without a mesh: `dm ui --demo machine` or `--demo phone`.
+
+To see the panel of a machine that has no screen, bring its port to you: on your own device,
+`dm port`, pick the machine and port 7373, then run `dm ui link` on that machine. The port must be
+7373 on your side too (the panel only answers to its own address), so stop a local panel first.
 
 ---
 

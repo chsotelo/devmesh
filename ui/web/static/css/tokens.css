@@ -1,0 +1,135 @@
+/* Design tokens: every colour, size and timing the panel uses. Components read these and
+   nothing else, so a theme is only a different set of values. */
+
+:root {
+  /* Type */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", Menlo, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  /* Space */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+
+  /* Shape */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+  --tap: 44px; /* smallest comfortable touch target */
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 120ms;
+  --slow: 240ms;
+
+  /* Layout */
+  --nav-width: 232px;
+  --content-width: 1040px;
+
+  /* Light theme */
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eff1f4;
+  --surface-3: #e6e9ee;
+  --border: #dfe3e9;
+  --border-strong: #c5ccd6;
+  --text: #141821;
+  --text-muted: #586173;
+  --text-faint: #8a93a3;
+  --accent: #3554f0;
+  --accent-hover: #2843cf;
+  --accent-soft: #e8ecff;
+  --on-accent: #ffffff;
+  --success: #0f7a55;
+  --success-soft: #dff5ea;
+  --warning: #8a5600;
+  --warning-soft: #fdf0d3;
+  --danger: #c22a3a;
+  --danger-hover: #a51f2e;
+  --danger-soft: #fde7e9;
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 6%);
+  --shadow-md: 0 4px 16px rgb(16 24 40 / 8%), 0 1px 3px rgb(16 24 40 / 6%);
+  --shadow-lg: 0 24px 60px rgb(16 24 40 / 22%);
+  --scrim: rgb(15 18 26 / 45%);
+  --device: var(--accent); /* a device's own colour, set per element */
+  --device-ink: var(--accent); /* that colour made readable; see [data-colour] in base.css */
+  --device-tone: 82%;
+  --device-toward: #000;
+  color-scheme: light;
+}
+
+/* Dark theme: when the system asks for it and the user did not choose light... */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0d12;
+    --surface: #141821;
+    --surface-2: #1a1f2a;
+    --surface-3: #232936;
+    --border: #262c39;
+    --border-strong: #394152;
+    --text: #e9ecf2;
+    --text-muted: #a0a9b9;
+    --text-faint: #6d7687;
+    --accent: #8098ff;
+    --accent-hover: #9aaeff;
+    --accent-soft: #1d2547;
+    --on-accent: #0b0d12;
+    --success: #45d195;
+    --success-soft: #11301f;
+    --warning: #f2b84b;
+    --warning-soft: #33270d;
+    --danger: #ff6f7d;
+    --danger-hover: #ff8b96;
+    --danger-soft: #3a161b;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+    --shadow-md: 0 4px 16px rgb(0 0 0 / 40%);
+    --shadow-lg: 0 24px 60px rgb(0 0 0 / 60%);
+    --scrim: rgb(0 0 0 / 60%);
+    --device-tone: 55%;
+    --device-toward: #fff;
+    color-scheme: dark;
+  }
+}
+
+/* ...or when the user chose dark, whatever the system says. */
+:root[data-theme="dark"] {
+  --bg: #0b0d12;
+  --surface: #141821;
+  --surface-2: #1a1f2a;
+  --surface-3: #232936;
+  --border: #262c39;
+  --border-strong: #394152;
+  --text: #e9ecf2;
+  --text-muted: #a0a9b9;
+  --text-faint: #6d7687;
+  --accent: #8098ff;
+  --accent-hover: #9aaeff;
+  --accent-soft: #1d2547;
+  --on-accent: #0b0d12;
+  --success: #45d195;
+  --success-soft: #11301f;
+  --warning: #f2b84b;
+  --warning-soft: #33270d;
+  --danger: #ff6f7d;
+  --danger-hover: #ff8b96;
+  --danger-soft: #3a161b;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-md: 0 4px 16px rgb(0 0 0 / 40%);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / 60%);
+  --scrim: rgb(0 0 0 / 60%);
+  --device-tone: 55%;
+  --device-toward: #fff;
+  color-scheme: dark;
+}

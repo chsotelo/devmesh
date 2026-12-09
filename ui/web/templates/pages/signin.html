@@ -1,0 +1,24 @@
+{{define "content"}}
+<section class="signin card" aria-labelledby="signin-title">
+  <svg class="signin__logo" aria-hidden="true"><use href="#i-logo"/></svg>
+  <h1 class="signin__title" id="signin-title">{{.T "signin.title"}}</h1>
+  {{if .Failed}}
+  <p class="notice notice--danger"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>{{.T "signin.failed"}}</span></p>
+  {{end}}
+  <p class="signin__text">{{.T "signin.text"}}</p>
+  <ol class="steps">
+    <li>{{.T "signin.step1"}} <code class="code">dm ui link</code></li>
+    <li>{{.T "signin.step2"}}</li>
+  </ol>
+  <form class="signin__form" method="get" action="/auth">
+    <label class="field">
+      <span class="field__label">{{.T "signin.paste"}}</span>
+      <input class="input" name="t" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="400">
+    </label>
+    <button class="btn btn--primary btn--large" type="submit">{{.T "signin.enter"}}</button>
+  </form>
+  <p class="help help--inline">{{.T "signin.why"}}</p>
+</section>
+{{end}}
+
+{{define "dialogs"}}{{end}}

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Test stub for ps: prints $STUB_PS (a file of "pid args" lines) when set, else the real ps.
+if [[ -n ${STUB_PS:-} ]]; then
+  cat "$STUB_PS" 2>/dev/null
+  exit 0
+fi
+for p in /bin/ps /usr/bin/ps; do
+  [[ -x $p ]] && exec "$p" "$@"
+done
+exit 1

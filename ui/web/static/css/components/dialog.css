@@ -1,0 +1,103 @@
+/* Dialogs: centred on wide screens, a sheet from the bottom on phones. */
+
+.dialog {
+  width: min(460px, calc(100vw - var(--space-8)));
+  max-height: calc(100dvh - var(--space-8));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  overflow: auto;
+}
+
+.dialog--wide {
+  width: min(560px, calc(100vw - var(--space-8)));
+}
+
+.dialog::backdrop {
+  background: var(--scrim);
+  backdrop-filter: blur(2px);
+}
+
+.dialog[open] {
+  animation: dialog-in var(--slow) var(--ease);
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+.dialog__form {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6);
+}
+
+.dialog__title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.dialog__subject {
+  margin-top: 2px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dialog__subject:empty {
+  display: none;
+}
+
+.dialog__body {
+  display: grid;
+  gap: var(--space-4);
+  color: var(--text-muted);
+}
+
+.dialog__body .field,
+.dialog__body .check {
+  color: var(--text);
+}
+
+.dialog__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 560px) {
+  .dialog,
+  .dialog--wide {
+    width: 100vw;
+    max-width: none;
+    margin: auto 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-width: 1px 0 0;
+  }
+
+  .dialog[open] {
+    animation-name: dialog-up;
+  }
+
+  .dialog__form {
+    padding: var(--space-5) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+  }
+
+  .dialog__foot > .btn {
+    flex: 1;
+  }
+}
+
+@keyframes dialog-up {
+  from {
+    transform: translateY(100%);
+  }
+}

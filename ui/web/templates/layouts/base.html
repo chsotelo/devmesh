@@ -1,0 +1,31 @@
+{{/* The frame of every signed-in page. A page file defines "content" and "dialogs". */}}
+{{define "base"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+  {{template "head" .}}
+  <meta name="dm-csrf" content="{{.CSRF}}">
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body data-page="{{.Active}}"
+      data-msg-copied="{{.T "msg.copied"}}"
+      data-msg-copy-failed="{{.T "msg.copy_failed"}}"
+      data-msg-network="{{.T "msg.network"}}"
+      data-msg-mismatch="{{.T "msg.mismatch"}}"
+      data-msg-closed="{{.T "doors.state.closed"}}">
+  {{template "icons"}}
+  <a class="skip-link" href="#main">{{.T "nav.skip"}}</a>
+  <div class="app">
+    {{template "nav" .}}
+    <div class="app__body">
+      {{if .Demo}}<p class="banner" role="note">{{.T "demo.banner"}}</p>{{end}}
+      <main class="main" id="main" tabindex="-1">
+        {{template "content" .}}
+      </main>
+    </div>
+  </div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  {{template "dialogs" .}}
+  <noscript><p class="banner banner--danger">{{.T "msg.noscript"}}</p></noscript>
+</body>
+</html>
+{{end}}

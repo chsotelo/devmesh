@@ -38,6 +38,7 @@ termux_install_client() {
   bs_remove_legacy "$share"
   install -d "$share" "$TX_PREFIX/bin"
   cp -R "$DM_DIST_DIR/lib" "$DM_DIST_DIR/shell" "$DM_DIST_DIR/tmux" "$share/"
+  bs_install_ui "$share"
   install -m 0755 "$DM_DIST_DIR/bin/dm" "$TX_PREFIX/bin/dm"
   printf '%s\n' "$DM_VERSION" >"$share/VERSION"
   bs_ensure_line "$HOME/.bashrc" "[ -r $share/shell/devmesh.sh ] && . $share/shell/devmesh.sh"

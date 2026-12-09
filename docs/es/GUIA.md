@@ -249,9 +249,43 @@ Los mensajes salen en **inglés** por defecto. Para español usa `DM_LANG=es` (p
 | Actualizar `dm` | `dm update` |
 | Seguir al hub si cambió de dirección | `dm repoint <ip-o-host>` |
 | Aviso al celular cuando Claude te necesita | `dm notify on\|off\|status` |
+| La malla en una pestaña del navegador | `dm ui` · `dm ui link` |
 | Ayuda | `dm help` |
 
 La integración con la shell agrega un solo alias, `m='dm go'`.
+
+---
+
+### `dm ui`: la malla en una pestaña del navegador
+
+```sh
+dm ui          # inicia el panel, imprime un enlace de un solo uso y lo abre
+dm ui link     # un enlace nuevo para un panel que ya está en marcha
+dm ui --port 7400 --no-open
+```
+
+- **Flota:** qué máquinas están encendidas y por dónde se llega a ellas; despertar, suspender, apagar.
+- **Puertas:** en un teléfono o tablet, abrir o cerrar su puerta con temporizador; en una
+  máquina, ver qué puertas están abiertas y cómo entrar.
+- **Puertos:** los puertos en escucha de una máquina, abiertos en este dispositivo con un toque (`dm port`).
+- **Dispositivos:** agregar uno (línea de alta y QR), aprobar uno que espera escribiendo el
+  final de sus huellas, quitar uno; las huellas y los aprobadores de este dispositivo.
+- **Ajustes:** este dispositivo, el hub, notificaciones, el firewall de la malla (solo
+  lectura), tema, idioma y los navegadores con sesión.
+
+El panel escucha en el dispositivo donde lo inicias (`127.0.0.1:7373`) y en ningún otro lado.
+No hay contraseña: el enlace es la entrada, sirve una vez y durante cinco minutos, y el
+navegador que lo usó queda con sesión hasta 30 días (7 sin visitarlo). `Ajustes → Bloquear
+este navegador` la termina. Apagar una máquina y quitar un dispositivo piden su nombre;
+aprobar pide las huellas, igual que `dm approve`. Cada cambio queda escrito en
+`~/.local/state/devmesh/ui/audit.log`.
+
+En un teléfono, ejecuta `dm ui` en Termux, abre el enlace y usa "Instalar aplicación" del
+navegador para dejarlo en la pantalla de inicio. Para verlo sin una malla: `dm ui --demo machine` o `--demo phone`.
+
+Para ver el panel de una máquina sin pantalla, trae su puerto: en tu dispositivo, `dm port`,
+elige la máquina y el puerto 7373, y ejecuta `dm ui link` en esa máquina. El puerto también
+debe ser 7373 en tu lado (el panel solo responde a su propia dirección), así que detén antes un panel local.
 
 ---
 

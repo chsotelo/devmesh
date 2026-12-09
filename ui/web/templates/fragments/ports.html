@@ -1,0 +1,80 @@
+{{/* Ports of the chosen machine and the forwards running on this device. */}}
+{{define "fragment-ports"}}
+{{if not .Loaded}}
+<div class="card skeleton skeleton--block" aria-hidden="true"></div>
+{{else}}
+{{if .Err}}
+<p class="notice notice--danger"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>{{.Err}}</span></p>
+{{end}}
+
+{{if .Forwards}}
+<section class="section" aria-labelledby="ports-forwards">
+  <header class="section__head">
+    <h2 class="section__title" id="ports-forwards">{{.T "ports.forwards"}}</h2>
+    <span class="count">{{len .Forwards}}</span>
+  </header>
+  <ul class="list">
+    {{range .Forwards}}
+    <li class="list__row">
+      <span class="list__icon list__icon--on" aria-hidden="true"><svg class="icon"><use href="#i-port"/></svg></span>
+      <div class="list__main">
+        <p class="list__title"><a class="link" href="{{.URL}}" target="_blank" rel="noopener noreferrer">localhost:{{.LocalPort}}</a></p>
+        <p class="list__sub">{{$.T "ports.from" .Host .RemotePort}}</p>
+      </div>
+      <div class="list__end">
+        <a class="btn btn--ghost btn--icon" href="{{.URL}}" target="_blank" rel="noopener noreferrer" aria-label="{{$.T "ports.open"}}">
+          <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg>
+        </a>
+        <button class="btn btn--small" type="button" data-action="/api/forward/stop" data-n-port="{{.LocalPort}}">{{$.T "ports.stop"}}</button>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+
+{{if .Host}}
+<section class="section" aria-labelledby="ports-list">
+  <header class="section__head">
+    <h2 class="section__title" id="ports-list">{{.T "ports.on" .Host}}</h2>
+    <span class="count">{{len .Ports}}</span>
+  </header>
+  {{if .Ports}}
+  <ul class="list">
+    {{range .Ports}}
+    <li class="list__row">
+      <span class="list__icon" aria-hidden="true"><svg class="icon"><use href="#i-port"/></svg></span>
+      <div class="list__main">
+        <p class="list__title">{{.Number}}</p>
+        <p class="list__sub">{{if .Process}}{{.Process}}{{else}}{{$.T "ports.unknown_process"}}{{end}}</p>
+      </div>
+      <div class="list__end">
+        {{if .LocalPort}}
+        <a class="btn btn--ghost btn--small" href="{{.URL}}" target="_blank" rel="noopener noreferrer">
+          <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg>localhost:{{.LocalPort}}
+        </a>
+        {{else}}
+        <button class="btn btn--small btn--primary" type="button" data-action="/api/forward" data-f-host="{{$.Host}}" data-n-port="{{.Number}}">{{$.T "ports.bring"}}</button>
+        {{end}}
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else if not .Err}}
+  <div class="empty">
+    <svg class="icon empty__icon" aria-hidden="true"><use href="#i-port"/></svg>
+    <p class="empty__title">{{.T "ports.none"}}</p>
+    <p class="empty__text">{{.T "ports.none_hint"}}</p>
+  </div>
+  {{end}}
+</section>
+{{else if not .Forwards}}
+<div class="empty">
+  <svg class="icon empty__icon" aria-hidden="true"><use href="#i-port"/></svg>
+  <p class="empty__title">{{.T "ports.choose"}}</p>
+  <p class="empty__text">{{.T "ports.choose_hint"}}</p>
+</div>
+{{end}}
+<p class="help">{{.T "ports.help"}}</p>
+{{end}}
+{{end}}

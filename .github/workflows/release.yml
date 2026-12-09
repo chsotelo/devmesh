@@ -19,6 +19,12 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache-dependency-path: ui/go.mod
+      - name: Build the web panel into the client bundle
+        run: make ui-dist
       - name: Build tarball and SHA256SUMS
         run: scripts/release.sh "${GITHUB_REF_NAME#v}" dist
       - name: Attest build provenance

@@ -1,0 +1,14 @@
+{{/* The frame of the pages shown before signing in: no navigation, no session. */}}
+{{define "bare"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+  {{template "head" .}}
+</head>
+<body class="bare">
+  {{template "icons"}}
+  <main class="bare__main" id="main">
+    {{template "content" .}}
+  </main>
+</body>
+</html>
+{{end}}

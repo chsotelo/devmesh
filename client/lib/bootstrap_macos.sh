@@ -62,6 +62,7 @@ macos_install_client() {
   bs_remove_legacy "$MX_SHARE"
   install -d "$MX_SHARE" "$MX_SHARE/sbin" "$bin"
   cp -R "$DM_DIST_DIR/lib" "$DM_DIST_DIR/shell" "$DM_DIST_DIR/tmux" "$MX_SHARE/"
+  bs_install_ui "$MX_SHARE"
   install -m 0755 "$DM_DIST_DIR/bin/dm" "$bin/dm"
   install -m 0755 "$DM_DIST_DIR/sbin/devmesh-node" "$MX_SHARE/sbin/devmesh-node"
   printf '%s\n' "$DM_VERSION" >"$MX_SHARE/VERSION"

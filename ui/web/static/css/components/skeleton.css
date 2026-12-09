@@ -1,0 +1,31 @@
+/* Placeholders shown while a part of the page is being read from the mesh. */
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.skeleton--block {
+  height: 168px;
+}
+
+.skeleton--line {
+  height: 72px;
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, var(--surface-2) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}

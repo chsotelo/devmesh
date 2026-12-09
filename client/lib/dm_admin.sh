@@ -19,7 +19,7 @@ dm_copy() {
 # the device detects its own type. --lan (Wake-on-LAN group) and --watch-hub (Linux
 # machine that alerts if the hub dies) are optional and validated here, before the hub.
 dm_add() {
-  local name="" lan="" watch=0 out join args
+  local name="" lan="" watch=0 out join
   while (($#)); do
     case $1 in
       --lan)
@@ -39,14 +39,7 @@ dm_add() {
     printf 'Name for the new device (e.g. tablet, lap, pc2): ' >&2
     read -r name
   fi
-  [[ $name =~ ^[a-z][a-z0-9-]{0,15}$ && $name != hub* && $name != *-b ]] ||
-    dm_die "invalid name '$name': lowercase letters, digits and '-', starting with a letter, max 16 (e.g. tablet, pc-2)"
-  [[ -z $lan || $lan =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] ||
-    dm_die "invalid --lan '$lan': one word, lowercase letters, digits and '-' (e.g. home, office)"
-  args=(invite "$name")
-  [[ -n $lan ]] && args+=(--lan "$lan")
-  ((watch)) && args+=(--watch-hub)
-  out=$(ssh -n -o ConnectTimeout=6 hub-admin "${args[@]}") || dm_die "the hub refused the invite (see the message above)"
+  out=$(dm_add_request "$name" "$lan" "$watch")
   join=$(sed -n 's/^JOIN: //p' <<<"$out")
   [[ -n $join ]] || dm_die "unexpected answer from the hub"
   printf '\n%s\n\n' "$(grep -v '^JOIN: ' <<<"$out" | sed '/^$/d')" >&2
@@ -60,11 +53,30 @@ dm_add() {
   fi
 }
 
+# dm_add_request NAME LAN WATCH(0|1) — validate, ask the hub for the invite, print its answer.
+dm_add_request() {
+  local name=$1 lan=$2 watch=$3 args
+  [[ $name =~ ^[a-z][a-z0-9-]{0,15}$ && $name != hub* && $name != *-b ]] ||
+    dm_die "invalid name '$name': lowercase letters, digits and '-', starting with a letter, max 16 (e.g. tablet, pc-2)"
+  [[ -z $lan || $lan =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] ||
+    dm_die "invalid --lan '$lan': one word, lowercase letters, digits and '-' (e.g. home, office)"
+  args=(invite "$name")
+  [[ -n $lan ]] && args+=(--lan "$lan")
+  ((watch)) && args+=(--watch-hub)
+  ssh -n -o ConnectTimeout=6 hub-admin "${args[@]}" || dm_die "the hub refused the invite (see the message above)"
+}
+
 dm_rm() {
   local name
   name=$(dm_hosts | awk -F'\t' '{print $1 "\t" $2}' | dm_pick "remove device" --delimiter=$'\t') || return 0
   name=${name%%$'\t'*}
   dm_confirm "$name" || dm_die "not confirmed"
+  dm_rm_device "$name"
+}
+
+# dm_rm_device NAME — revoke NAME's key (approvers), drop its Herdr keys, remove it from the hub.
+dm_rm_device() {
+  local name=$1
   dm_trust_revoke "$name"
   # Before the hub forgets it: the machines that are online drop its Herdr app key too. The
   # key only ever worked from the device's mesh address, which the hub stops routing below.
@@ -211,6 +223,12 @@ dm trust init|pin|status  signed keys: sign existing devices (owner) | trust the
 dm refresh | update     pull device list and ssh config | update this client
 dm repoint <ip|host>    follow the hub to a new address (after "make restore"); checks its host key
 dm notify on|off|status push to the phone when Claude needs you on this machine (opt-in)
+
+Web panel
+dm ui [--port N] [--no-open]
+                        the mesh in a browser tab: machines, power, doors, ports, devices.
+                        Listens on this device only; opened with the one-time link it prints
+dm ui link              a new one-time link for a panel that is already running
 
 Networks that block UDP: dm falls back to the reverse tunnel (path B) automatically.
 EOF

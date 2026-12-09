@@ -135,6 +135,47 @@ limited time and only for your machines:
   could then act as that device). The door therefore refuses to open on an approver device.
   Open it only while an agent works on it.
 
+## The web panel (`dm ui`)
+
+The panel is a local server that runs `dm` for the user. It adds no access to the mesh: what it
+can do is what that user can already do in a terminal. What it must not do is let anything
+else (another user of the device, a web page open in the same browser, another device) act
+through it.
+
+- **Reach.** It listens on `127.0.0.1` only; there is no option to listen elsewhere. It refuses
+  to run as root. Requests whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` are
+  refused, which stops a web page that resolves its own name to the loopback address (DNS
+  rebinding).
+- **Signing in.** There is no password. `dm ui` and `dm ui link` print a link with a token: an
+  HMAC over an expiry and a nonce, made with a 32-byte secret in the panel's state directory
+  (mode 0600, directory 0700). Reading that secret is what lets someone in, so the people who
+  can open the panel are the people who can already run `dm` as that user. A link works once,
+  for five minutes; ten bad attempts a minute are allowed.
+- **Sessions.** A random 256-bit id in an `HttpOnly`, `SameSite=Strict` cookie; only its SHA-256
+  is stored. 30 days at most, 7 without use. Cookies are shared by every port of a host, so the
+  cookie's name carries the port, and `SameSite` is never what a change relies on (below).
+- **Changes.** Every change is a `POST` that must come from one of the panel's own pages: an
+  `Origin` equal to the panel's exact address, `Sec-Fetch-Site: same-origin` when the browser
+  sends it, a JSON content type (which a cross-origin form cannot send), and a token derived
+  from the session id. Another local web app, on another port, fails all of them.
+- **What the page may load.** `Content-Security-Policy: default-src 'none'` with only the
+  panel's own scripts, styles and images; no inline code or styles exist (a test enforces it),
+  no frames, no form targets elsewhere. Text from the hub or from machines reaches the page
+  only through `html/template`, which escapes it, after the shell client and the server have
+  each checked its shape.
+- **Running `dm`.** Only `dm _ui <verb>` with arguments that passed validation, never through a
+  shell, with a timeout and a cap on output. `dm _ui` validates again and prints no key.
+- **What cannot be undone.** Powering off and removing a device require the device's name,
+  checked by the server. Approving requires the fingerprint tails, which the panel passes to
+  `dm approve` on stdin; the expected values are never sent to the browser, and nothing is
+  signed unless they match. The panel refuses to remove the device it runs on.
+- **Record.** Every change that passes the checks above, done or refused, is appended to
+  `audit.log` in the state directory.
+- **Residual risk.** The panel is plain HTTP on the loopback address: another process of the
+  same user, or root, can read the traffic and the secret, as it can read the user's devmesh
+  key. A browser extension with access to the page can act as the user. On a shared device,
+  lock the panel (`Settings → Lock this browser`) or stop it when you are done.
+
 ## Trust dependencies
 
 OpenSSH (signatures, sshd), WireGuard, nginx, ntfy, curl, tmux (for `dm go`); in domain mode, Let's Encrypt; for backups, age. A flaw in any of these is outside what the signatures cover.

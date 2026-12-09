@@ -16,6 +16,35 @@ bs_remove_legacy() {
   rm -rf "${1:?}/bin" "${1:?}/hooks"
 }
 
+# bs_ui_target — "<os>-<arch>" of the web panel's binary for this device; fails where none is built.
+bs_ui_target() {
+  local os=linux arch
+  case $(uname -m) in
+    x86_64 | amd64) arch=amd64 ;;
+    aarch64 | arm64) arch=arm64 ;;
+    *) return 1 ;;
+  esac
+  if [[ -n ${TERMUX_VERSION:-} || ${PREFIX:-} == */com.termux/* ]]; then
+    os=android
+  elif [[ $(uname -s) == Darwin ]]; then
+    os=darwin
+  fi
+  printf '%s-%s\n' "$os" "$arch"
+}
+
+# bs_install_ui SHARE_DIR: the web panel (dm ui) for this device, when the bundle carries it.
+# A bundle built without Go has no panel: an older copy is removed rather than left to drift
+# from the client it talks to.
+bs_install_ui() {
+  local share=$1 target src
+  rm -rf "${share:?}/libexec"
+  target=$(bs_ui_target) || return 0
+  src="$DM_DIST_DIR/libexec/dm-ui-$target"
+  [[ -f $src ]] || return 0
+  install -d "$share/libexec"
+  install -m 0755 "$src" "$share/libexec/dm-ui"
+}
+
 bs_require_env() {
   local v
   for v in DM_NAME DM_KIND DM_IP DM_HUB_HOST DM_HUB_IP DM_HUB_SSH_PORT DM_WG_PORT DM_WG_IFACE DM_SUBNET_PREFIX \

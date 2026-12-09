@@ -1,0 +1,92 @@
+/* The device card of the fleet page. --device is the device's own colour. */
+
+.device {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  transition: box-shadow var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+
+.device:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.device__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.device__icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--device) 18%, transparent);
+  /* Resolved here, where --device has this element's value. */
+  color: var(--device-ink);
+}
+
+.device__icon .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.device[data-state="off"] .device__icon,
+.device[data-state="unknown"] .device__icon {
+  background: var(--surface-2);
+  color: var(--text-faint);
+}
+
+.device__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.device__name {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.device__sub {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.device__note {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* Pinned to the bottom, so the buttons of a row of cards line up. */
+.device__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: 40px;
+  align-items: center;
+  margin-top: auto;
+}
+
+.device__more {
+  margin-left: auto;
+}
+
+.device--compact {
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.device--compact .device__icon {
+  background: var(--surface-2);
+  color: var(--text-muted);
+}

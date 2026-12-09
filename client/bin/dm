@@ -30,7 +30,7 @@ dm_share_dir() {
   fi
 }
 
-for _lib in dm_core dm_remote dm_files dm_admin dm_repoint dm_trust dm_notify dm_power dm_herdr dm_door; do
+for _lib in dm_core dm_remote dm_files dm_admin dm_repoint dm_trust dm_notify dm_power dm_herdr dm_door dm_ui; do
   # shellcheck source=/dev/null
   source "$(dm_share_dir)/lib/$_lib.sh"
 done
@@ -46,6 +46,7 @@ dm_dispatch() {
     wake) dm_wake "$@" ;;
     herdr) dm_herdr "$@" ;;
     door) dm_door "$@" ;;
+    ui) dm_ui "$@" ;;
     send) dm_send "$@" ;;
     fetch) dm_fetch ;;
     port) dm_port "$@" ;;
@@ -77,6 +78,8 @@ dm_dispatch() {
     _power_do) dm_power_do "$@" ;;
     _herdr) dm_remote_herdr "$@" ;;
     _notify) dm_notify_hook ;;
+    # The web panel's interface: rows of tab-separated fields, no questions.
+    _ui) dm_ui_api "$@" ;;
     *) dm_die "unknown command: $cmd (try: dm help)" ;;
   esac
 }
