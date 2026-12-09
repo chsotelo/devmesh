@@ -3,6 +3,11 @@
 <html lang="{{.Lang}}">
 <head>
   {{template "head" .}}
+  {{if .Key}}
+  <meta name="dm-key" content="{{.Key}}">
+  <meta name="dm-next" content="{{.Next}}">
+  <script src="{{asset "js/key.js"}}"></script>
+  {{end}}
 </head>
 <body class="bare">
   {{template "icons"}}

@@ -13,6 +13,7 @@ type signInView struct {
 	Page
 	Failed bool
 	Next   string // where the panel goes on after signing in
+	Key    string // the session's key, handed to the browser once (see keyHeader)
 }
 
 // The only places a sign-in link may lead besides the first page: a batch waiting to be sent
@@ -70,12 +71,19 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	// the panel's own.
 	p := s.newPage(r, "")
 	p.Title = p.T("signin.done")
+	// The page stores the session's key in the browser (key.js) and goes on to the panel. It is
+	// not a Refresh header: the key must be stored before the browser leaves the page.
 	next := nextOf(r)
-	w.Header().Set("Refresh", "0; url="+next)
-	s.renderPage(w, http.StatusOK, "welcome", "bare", signInView{Page: p, Next: next})
+	s.renderPage(w, http.StatusOK, "welcome", "bare", signInView{Page: p, Next: next, Key: s.sessions.CSRFToken(id)})
 }
 
 // setSession writes the session cookie. It is HttpOnly: no script reads it.
+//
+// The cookie alone is not enough to use the panel. Browsers send a cookie to every port of the
+// host it was set for, so any program listening on another loopback port (another app on a
+// phone, another user of a computer) can get the browser to hand it over. Everything that reads
+// the mesh in a fragment or changes it also needs the session's key (keyHeader), which only the
+// panel's own pages can read: it lives in the browser's storage of this origin, port included.
 //
 // SameSite is Lax, not Strict: with Strict, opening the panel from anywhere outside it (the
 // link "dm ui" hands to the browser, a bookmark in another app, a home-screen shortcut on some

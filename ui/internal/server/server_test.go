@@ -32,7 +32,7 @@ type panel struct {
 	secret  auth.Secret
 	dir     string
 	cookie  *http.Cookie
-	csrf    string
+	key     string
 }
 
 func newPanel(t *testing.T, kind string) *panel {
@@ -66,7 +66,7 @@ func (p *panel) signIn() {
 	}
 	res := p.do(p.request("GET", "/auth?t="+token, ""))
 	if !signedIn(res) {
-		p.t.Fatalf("sign in: %d, Refresh %q", res.Code, res.Header().Get("Refresh"))
+		p.t.Fatalf("sign in: %d\n%s", res.Code, res.Body.String())
 	}
 	for _, c := range res.Result().Cookies() {
 		if c.Name == "dmui_7373" {
@@ -79,13 +79,26 @@ func (p *panel) signIn() {
 	if !p.cookie.HttpOnly || p.cookie.SameSite != http.SameSiteLaxMode {
 		p.t.Errorf("session cookie is not HttpOnly + SameSite=Lax: %+v", p.cookie)
 	}
-	p.csrf = regexp.MustCompile(`name="dm-csrf" content="([^"]+)"`).FindStringSubmatch(p.get("/").Body.String())[1]
+	p.key = keyOf(res)
 }
 
 // signedIn reports whether w is the answer to an accepted sign-in link: a page of its own (not
-// a redirect, so the cookie is in place before the panel is asked for) that goes on to "/".
+// a redirect, so the cookie is in place before the panel is asked for) that hands the browser
+// the session's key and goes on to "/".
 func signedIn(w *httptest.ResponseRecorder) bool {
-	return w.Code == http.StatusOK && w.Header().Get("Refresh") == "0; url=/" && strings.Contains(w.Body.String(), `href="/"`)
+	body := w.Body.String()
+	return w.Code == http.StatusOK && keyOf(w) != "" && strings.Contains(body, `<meta name="dm-next" content="/">`) &&
+		strings.Contains(body, "/js/key.js") && strings.Contains(body, `href="/"`)
+}
+
+var keyRE = regexp.MustCompile(`<meta name="dm-key" content="([^"]+)">`)
+
+// keyOf is the session's key a sign-in page hands to the browser ("" when there is none).
+func keyOf(w *httptest.ResponseRecorder) string {
+	if m := keyRE.FindStringSubmatch(w.Body.String()); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 func (p *panel) request(method, path, body string) *http.Request {
@@ -100,11 +113,23 @@ func (p *panel) do(r *http.Request) *httptest.ResponseRecorder {
 	return w
 }
 
+// get asks as the panel's own pages do: the cookie, and the session's key from the browser's
+// storage (the scripts send it with every fragment).
 func (p *panel) get(path string) *httptest.ResponseRecorder {
 	r := p.request("GET", path, "")
 	if p.cookie != nil {
 		r.AddCookie(p.cookie)
 	}
+	if p.key != "" {
+		r.Header.Set(keyHeader, p.key)
+	}
+	return p.do(r)
+}
+
+// getWithCookieOnly asks as a program that got hold of the cookie and nothing else would.
+func (p *panel) getWithCookieOnly(path string) *httptest.ResponseRecorder {
+	r := p.request("GET", path, "")
+	r.AddCookie(p.cookie)
 	return p.do(r)
 }
 
@@ -115,7 +140,7 @@ func (p *panel) action(path, body string) *http.Request {
 	r.Header.Set("Origin", testOrigin)
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
-	r.Header.Set(csrfHeader, p.csrf)
+	r.Header.Set(keyHeader, p.key)
 	return r
 }
 
@@ -276,8 +301,8 @@ func TestChangesNeedOriginTokenAndJSON(t *testing.T) {
 		"another local name":    func(r *http.Request) { r.Header.Set("Origin", "http://devmesh.localhost:7373") },
 		"same-site, not origin": func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-site") },
 		"cross-site fetch":      func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") },
-		"no csrf token":         func(r *http.Request) { r.Header.Del(csrfHeader) },
-		"wrong csrf token":      func(r *http.Request) { r.Header.Set(csrfHeader, "AAAA") },
+		"no session key":        func(r *http.Request) { r.Header.Del(keyHeader) },
+		"wrong session key":     func(r *http.Request) { r.Header.Set(keyHeader, "AAAA") },
 		"a form, not JSON":      func(r *http.Request) { r.Header.Set("Content-Type", "application/x-www-form-urlencoded") },
 		"plain text":            func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") },
 	}
@@ -285,8 +310,8 @@ func TestChangesNeedOriginTokenAndJSON(t *testing.T) {
 		p := newPanel(t, mesh.KindMachine)
 		r := p.action("/api/power", body)
 		change(r)
-		if w := p.do(r); w.Code != http.StatusForbidden {
-			t.Errorf("%s: %d, want 403", name, w.Code)
+		if w := p.do(r); w.Code != http.StatusForbidden && w.Code != http.StatusUnauthorized {
+			t.Errorf("%s: %d, want 403 or 401", name, w.Code)
 		}
 		if st, _ := p.srv.backend.Status(r.Context(), "mini"); st.Online() {
 			t.Errorf("%s: the machine was woken anyway", name)
@@ -303,12 +328,12 @@ func TestChangesNeedOriginTokenAndJSON(t *testing.T) {
 
 func TestACSRFTokenBelongsToItsSession(t *testing.T) {
 	a := newPanel(t, mesh.KindMachine)
-	first := a.csrf
+	first := a.key
 	a.signIn() // a second browser
 	r := a.action("/api/power", `{"host":"mini","action":"wake"}`)
-	r.Header.Set(csrfHeader, first)
-	if w := a.do(r); w.Code != http.StatusForbidden {
-		t.Errorf("another session's token: %d, want 403", w.Code)
+	r.Header.Set(keyHeader, first)
+	if w := a.do(r); w.Code != http.StatusUnauthorized {
+		t.Errorf("another session's key: %d, want 401", w.Code)
 	}
 }
 

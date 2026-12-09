@@ -348,7 +348,7 @@ dm_ui_invite() {
     [[ -n $note ]] && dm_ui_row note "$(dm_trust_clean "$note")"
   done < <(grep -v '^JOIN: ' <<<"$out" || true)
   if command -v qrencode >/dev/null; then
-    dm_ui_row qr "$(qrencode -t SVG -m 2 -o - "$join" 2>/dev/null | base64 | tr -d '\n')"
+    dm_ui_row qr "$(qrencode -t SVG -m 2 -o - -- "$join" 2>/dev/null | base64 | tr -d '\n')"
   fi
 }
 

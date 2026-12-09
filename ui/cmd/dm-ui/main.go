@@ -88,39 +88,47 @@ func share(cfg config.Config) error {
 	if err != nil {
 		return err
 	}
-	batch, err := box.New()
+	done, err := stage(box, cfg.Share, cfg.ShareText, time.Now())
 	if err != nil {
 		return err
 	}
+	return openAt(cfg, cfg.Open, "/send?id="+done.ID)
+}
+
+// stage keeps what was shared in the outbox. An argument that names a regular file is that
+// file, unless onlyText says everything is text (what another app shared through Android's
+// share sheet: a text that happens to be a path on this device must not bring that file along).
+// Text travels as one small text file.
+func stage(box *outbox.Box, args []string, onlyText bool, now time.Time) (outbox.Batch, error) {
+	batch, err := box.New()
+	if err != nil {
+		return outbox.Batch{}, err
+	}
 	defer batch.Abort()
 	var text []string
-	for _, arg := range cfg.Share {
+	for _, arg := range args {
 		info, err := os.Stat(arg)
-		if err != nil || !info.Mode().IsRegular() {
+		if onlyText || err != nil || !info.Mode().IsRegular() {
 			text = append(text, arg)
 			continue
 		}
 		f, err := os.Open(arg)
 		if err != nil {
-			return err
+			return outbox.Batch{}, err
 		}
 		err = batch.Add(filepath.Base(arg), f)
 		f.Close()
 		if err != nil {
-			return fmt.Errorf("%s: %w", filepath.Base(arg), err)
+			return outbox.Batch{}, fmt.Errorf("%s: %w", filepath.Base(arg), err)
 		}
 	}
 	if len(text) > 0 {
-		name := "shared-" + time.Now().Format("20060102-150405") + ".txt"
+		name := "shared-" + now.Format("20060102-150405") + ".txt"
 		if err := batch.Add(name, strings.NewReader(strings.Join(text, "\n")+"\n")); err != nil {
-			return err
+			return outbox.Batch{}, err
 		}
 	}
-	done, err := batch.Commit()
-	if err != nil {
-		return err
-	}
-	return openAt(cfg, cfg.Open, "/send?id="+done.ID)
+	return batch.Commit()
 }
 
 // openAt is open, going on to the panel's page next ("" for the first one).
@@ -218,16 +226,9 @@ func serve(cfg config.Config) error {
 		return err
 	}
 
-	// Loopback only, always: there is no option to listen anywhere else.
-	listener, err := net.Listen("tcp4", cfg.Addr())
+	listeners, err := listenLoopback(cfg)
 	if err != nil {
-		return fmt.Errorf("cannot listen on %s: %w (another port: dm ui serve --port N)", cfg.Addr(), err)
-	}
-	listeners := []net.Listener{listener}
-	// The friendly name may resolve to the IPv6 loopback first. A device without IPv6 simply
-	// has no such address to listen on.
-	if l6, err := net.Listen("tcp6", cfg.Addr6()); err == nil {
-		listeners = append(listeners, l6)
+		return err
 	}
 	info := runtimeInfo{PID: os.Getpid(), URL: panelURL(cfg)}
 	if err := writeRuntime(cfg.StateDir, info); err != nil {
@@ -302,4 +303,28 @@ func locale() string {
 		}
 	}
 	return ""
+}
+
+// listenLoopback opens the panel's port on the loopback addresses, and nowhere else: there is no
+// option to listen anywhere else.
+func listenLoopback(cfg config.Config) ([]net.Listener, error) {
+	listener, err := net.Listen("tcp4", cfg.Addr())
+	if err != nil {
+		return nil, fmt.Errorf("cannot listen on %s: %w (another port: dm ui serve --port N)", cfg.Addr(), err)
+	}
+	listeners := []net.Listener{listener}
+	// The friendly name may resolve to the IPv6 loopback first. A device without IPv6 simply
+	// has no such address to listen on. But if another program already holds that address, it
+	// would answer the friendly name in the panel's place (and be handed the sign-in link): the
+	// panel refuses to start beside it instead of starting on IPv4 alone.
+	l6, err := net.Listen("tcp6", cfg.Addr6())
+	switch {
+	case err == nil:
+		listeners = append(listeners, l6)
+	case errors.Is(err, syscall.EADDRINUSE):
+		closeAll(listeners)
+		return nil, fmt.Errorf("another program is listening on %s, where the panel's address leads: "+
+			"the panel does not start beside it (find it with: lsof -i :%d)", cfg.Addr6(), cfg.Port)
+	}
+	return listeners, nil
 }

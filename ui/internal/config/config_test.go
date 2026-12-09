@@ -53,3 +53,25 @@ func TestOnlyCommandsThatReachTheMeshNeedTheClient(t *testing.T) {
 		}
 	}
 }
+
+// What Android's share sheet hands over comes from any app: after "--" it is never an option,
+// and with --text it is only text.
+func TestSharedThingsAreNeverOptions(t *testing.T) {
+	e := env(map[string]string{"DM_UI_DM": "/opt/dm", "XDG_STATE_HOME": "/state"})
+	for _, shared := range []string{"--state=/sdcard/evil", "--dm=/sdcard/evil", "-port=1", "--demo=phone"} {
+		c, err := Parse([]string{"share", "--text", "--", shared}, e, io.Discard)
+		if err != nil {
+			t.Fatalf("%q: %v", shared, err)
+		}
+		if !c.ShareText || len(c.Share) != 1 || c.Share[0] != shared {
+			t.Errorf("%q: share = %q, text %v", shared, c.Share, c.ShareText)
+		}
+		if c.StateDir != "/state/devmesh/ui" || c.DM != "/opt/dm" || c.Port != DefaultPort || c.Demo != "" {
+			t.Errorf("%q changed the settings: %+v", shared, c)
+		}
+	}
+	c, err := Parse([]string{"share", "--", "/home/me/photo.jpg"}, e, io.Discard)
+	if err != nil || c.ShareText || len(c.Share) != 1 {
+		t.Errorf("a file: %+v %v", c, err)
+	}
+}

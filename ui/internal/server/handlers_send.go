@@ -22,7 +22,7 @@ import (
 const (
 	uploadTime  = 15 * time.Minute
 	maxTextPart = 64 << 10
-	csrfField   = "csrf"
+	keyField    = "key" // the session's key, put into the send page's form by its script
 )
 
 type sendFile struct {
@@ -95,7 +95,7 @@ func folderOK(s string) bool {
 //
 // Who may post: a signed-in browser, and only as its own navigation. The share sheet starts
 // one that belongs to no site ("none"); the send page's form is the panel's own and carries the
-// session's token. A form on any other site is refused twice over: the browser does not send
+// session's key. What arrives without the key is only kept, never sent: sending is an action. A form on any other site is refused twice over: the browser does not send
 // the session cookie with it, and it would say where it came from.
 func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 	site := fetchSite(r)
@@ -152,7 +152,7 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 		}
 		name := part.FormName()
 		switch {
-		case part.FileName() == "" && name == csrfField:
+		case part.FileName() == "" && name == keyField:
 			token, _ := io.ReadAll(io.LimitReader(part, 256))
 			if s.sessions.CSRFValid(id, string(token)) {
 				needToken = false
@@ -164,7 +164,7 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 			}
 		case part.FileName() != "":
 			if needToken {
-				s.refused(r, "share without the session's token")
+				s.refused(r, "share without the session's key")
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
@@ -175,7 +175,7 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if needToken {
-		s.refused(r, "share without the session's token")
+		s.refused(r, "share without the session's key")
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}

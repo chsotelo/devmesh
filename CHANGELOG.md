@@ -7,6 +7,27 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-09
+
+### Security
+
+- **A stolen cookie no longer opens the panel.** Browsers send a cookie to every port of a
+  host, so a program listening on another loopback port (another app on a phone, another user
+  of a computer) could get the browser to hand over the panel's session cookie, read the
+  session's token from any page and then act as the user: forward a machine's ports to itself,
+  wake or remove machines, send files, invite and approve devices. A session is now the cookie
+  and a key that the browser keeps for the panel's exact address (port included) and that is
+  never written into a page; fragments and changes need both. **Every browser signs in again
+  once** (`dm ui`) after updating.
+- `dm door open --only` without a valid machine name now refuses to open the door. Before, an
+  empty or missing name opened it to every approved machine.
+- What Android's share sheet hands to Termux is never read as an option (`dm share --`), and
+  shared text is never read as a file name (`--text`): a text naming a file on the phone, such
+  as its private key, travelled as that file.
+- The panel refuses to start when another program holds its IPv6 loopback address, where the
+  friendly name may lead first; before, it started on IPv4 alone.
+- The join line from the hub is passed to `qrencode` after `--`.
+
 ## [0.16.2] - 2026-12-09
 
 ### Fixed

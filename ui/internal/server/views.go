@@ -19,7 +19,6 @@ type Page struct {
 	Languages []string
 	Active    string // the page's name: which navigation entry is lit
 	Title     string
-	CSRF      string
 	Version   string
 	Demo      bool
 	Self      mesh.Self
@@ -54,7 +53,6 @@ func (s *Server) newPage(r *http.Request, active string) Page {
 		p.Title = p.T("nav." + active)
 	}
 	if id := sessionID(r); id != "" {
-		p.CSRF = s.sessions.CSRFToken(id)
 		p.Self, _ = s.fleet.Self(r.Context())
 	}
 	return p

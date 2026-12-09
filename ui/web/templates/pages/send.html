@@ -54,8 +54,8 @@
 {{else}}
 <section class="section" aria-labelledby="send-pick">
   <header class="section__head"><h2 class="section__title" id="send-pick">{{.T "send.pick"}}</h2></header>
-  <form class="card card--pad stack" method="post" action="/share" enctype="multipart/form-data">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <form class="card card--pad stack" method="post" action="/share" enctype="multipart/form-data" data-with-key>
+    <input type="hidden" name="key" value="">
     <label class="field">
       <span class="field__label">{{.T "send.pick_label"}}</span>
       <input class="input input--file" type="file" name="files" multiple required>

@@ -30,6 +30,7 @@ func TestEveryPageRendersOnEveryKindOfDeviceInEveryLanguage(t *testing.T) {
 			for _, path := range allPaths {
 				r := p.request("GET", path, "")
 				r.AddCookie(p.cookie)
+				r.Header.Set(keyHeader, p.key)
 				r.Header.Set("Accept-Language", lang)
 				w := p.do(r)
 				body := w.Body.String()

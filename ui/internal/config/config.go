@@ -30,13 +30,14 @@ const FriendlyHost = "devmesh.localhost"
 
 // Config is everything the server needs to start.
 type Config struct {
-	Command  string   // "open", "serve", "start", "stop", "status", "link", "share" or "version"
-	Share    []string // what "share" was given: files, or text such as a link
-	Port     int
-	DM       string // path of the dm client
-	StateDir string
-	Demo     string // "", "machine" or "phone"
-	Open     bool   // open the browser on start
+	Command   string   // "open", "serve", "start", "stop", "status", "link", "share" or "version"
+	Share     []string // what "share" was given: files, or text such as a link
+	ShareText bool     // Share is text only, even where it names a file (--text)
+	Port      int
+	DM        string // path of the dm client
+	StateDir  string
+	Demo      string // "", "machine" or "phone"
+	Open      bool   // open the browser on start
 }
 
 // Addr is the listening address.
@@ -64,6 +65,7 @@ const usage = `dm ui: the devmesh panel in a browser tab.
   dm ui                 open the panel, signed in (starts it in the background if needed)
   dm ui link            print a one-time sign-in link instead of opening the browser
   dm ui share FILE...   open the panel ready to send those files to a machine (dm share)
+  dm ui share --text -- TEXT   the same for a text or a link (never read as a file name)
   dm ui status          is it running, and where
   dm ui start | stop    start it in the background | stop it
   dm ui serve           run it in this terminal (what the system service runs)
@@ -106,6 +108,7 @@ func Parse(args []string, getenv func(string) string, stderr io.Writer) (Config,
 	fs.StringVar(&c.DM, "dm", getenv("DM_UI_DM"), "path of the dm client")
 	fs.StringVar(&c.StateDir, "state", getenv("DM_UI_STATE"), "directory for the panel's own files")
 	fs.StringVar(&c.Demo, "demo", "", "show made-up devices instead of the mesh: machine or phone")
+	fs.BoolVar(&c.ShareText, "text", false, "share: what follows is text, never a file name")
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}

@@ -325,7 +325,8 @@ make_approver() {
   chmod +x "$prefix/share/devmesh/libexec/dm-ui"
   termux_share_hooks
   [ -x "$HOME/bin/termux-file-editor" ]
-  grep -qx "exec $prefix/bin/dm share \"\$@\"" "$HOME/bin/termux-file-editor"
+  # Whatever another app shares is never an option, and shared text is never read as a file.
+  grep -qx "exec $prefix/bin/dm share -- \"\$@\"" "$HOME/bin/termux-file-editor"
   [ "$(sed -n 2p "$HOME/bin/termux-url-opener")" = "echo mine" ]
   # Its own script is refreshed, and removed again when the panel goes away.
   termux_share_hooks
@@ -333,6 +334,12 @@ make_approver() {
   termux_share_hooks
   [ ! -e "$HOME/bin/termux-file-editor" ]
   [ -e "$HOME/bin/termux-url-opener" ]
+  # Without a script of the user's, shared text opens the panel as text only.
+  rm "$HOME/bin/termux-url-opener"
+  printf '#!/bin/sh\n' >"$prefix/share/devmesh/libexec/dm-ui"
+  chmod +x "$prefix/share/devmesh/libexec/dm-ui"
+  termux_share_hooks
+  grep -qx "exec $prefix/bin/dm share --text -- \"\$@\"" "$HOME/bin/termux-url-opener"
 }
 
 @test "_ui send: files go to the machine's inbox, and only real files of a known machine" {
@@ -374,4 +381,27 @@ make_approver() {
   [[ $output == *"${T}0${T}"* ]]
   STUB_SSH_DOWN=hub-admin run dm_ui_api update-check
   [[ $output == "update${T}1.2.3${T}-${T}0${T}"* ]]
+}
+
+@test "door open --only: without a valid machine name nothing is opened, never the door for all" {
+  dm_door_open() { printf '[%s] [%s]\n' "$1" "$2" >>"$BATS_TEST_TMPDIR/opened"; }
+  for args in "20m --only" "--only" "20m --only Lap" "20m --only -x" "20m --only ../x" "--only --only"; do
+    # shellcheck disable=SC2086 # the words of each case
+    run dm_door open $args
+    [ "$status" -ne 0 ] || {
+      echo "opened with: $args"
+      return 1
+    }
+  done
+  run dm_door open 20m --only ""
+  [ "$status" -ne 0 ]
+  [ ! -e "$BATS_TEST_TMPDIR/opened" ]
+  dm_door open 20m --only lap
+  dm_door open --only lap
+  dm_door open 2h
+  [ "$(cat "$BATS_TEST_TMPDIR/opened")" = "[20m] [lap]"$'\n'"[30m] [lap]"$'\n'"[2h] []" ]
+}
+
+@test "_ui invite: the join line from the hub is never an option of qrencode" {
+  grep -q 'qrencode -t SVG -m 2 -o - -- "$join"' "$REPO/client/lib/dm_ui.sh"
 }

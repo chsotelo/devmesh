@@ -64,6 +64,10 @@ async function run(url, body, trigger, form) {
   }
   const data = reply.data ?? {};
   if (isLocalPath(data.redirect)) {
+    if (data.redirect === "/signin") {
+      // Signed out: the key goes with the session.
+      window.localStorage.removeItem("dm-key");
+    }
     window.location.assign(data.redirect);
     return;
   }

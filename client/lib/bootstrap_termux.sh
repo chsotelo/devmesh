@@ -53,9 +53,13 @@ termux_install_client() {
 # Android's share sheet: "Share > Termux" hands a file to ~/bin/termux-file-editor, and a link
 # or a text to ~/bin/termux-url-opener. devmesh puts its own there, so that what is shared opens
 # the panel ready to be sent to a machine (dm share). A script the user wrote is never touched.
+# Any app can share, so what arrives is never an option ("--"), and a text is only ever text
+# (--text): one that happens to name a file on this device does not put that file in the outbox.
 termux_share_hooks() {
-  local f mark='# Written by devmesh (dm share). Delete this file to turn it off.'
+  local f how mark='# Written by devmesh (dm share). Delete this file to turn it off.'
   for f in termux-file-editor termux-url-opener; do
+    how="--"
+    [[ $f == termux-url-opener ]] && how="--text --"
     f="$HOME/bin/$f"
     if [[ -e $f ]] && ! grep -qF '# Written by devmesh (dm share)' "$f" 2>/dev/null; then continue; fi
     if [[ ! -x $TX_PREFIX/share/devmesh/libexec/dm-ui ]]; then
@@ -63,7 +67,7 @@ termux_share_hooks() {
       continue
     fi
     install -d "$HOME/bin"
-    printf '#!%s/bin/sh\n%s\nexec %s/bin/dm share "$@"\n' "$TX_PREFIX" "$mark" "$TX_PREFIX" >"$f"
+    printf '#!%s/bin/sh\n%s\nexec %s/bin/dm share %s "$@"\n' "$TX_PREFIX" "$mark" "$TX_PREFIX" "$how" >"$f"
     chmod 0700 "$f"
   done
 }

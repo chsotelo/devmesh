@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"html"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -40,7 +41,8 @@ func TestPagesNameFilesABrowserKeepsForGood(t *testing.T) {
 
 func TestAPageIsDrawnFromWhatIsAlreadyKnown(t *testing.T) {
 	p := newPanel(t, mesh.KindPhone)
-	// Signing in opened the first page, and that asked, without waiting, for what the others show.
+	// The first page asks, without waiting, for what the others show.
+	p.get("/")
 	p.srv.recall.Wait()
 	body := p.get("/doors").Body.String()
 	if strings.Contains(body, "skeleton--block") || !strings.Contains(body, `data-action="/api/door/open"`) {
@@ -157,7 +159,7 @@ func TestAMachineKnocksOnlyOnPhones(t *testing.T) {
 type upload struct {
 	site, origin string
 	cookie       bool
-	csrf         string
+	key          string
 	files        map[string]string
 	text         string
 }
@@ -166,8 +168,8 @@ func (p *panel) share(u upload) *httptest.ResponseRecorder {
 	p.t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
-	if u.csrf != "" {
-		_ = form.WriteField("csrf", u.csrf)
+	if u.key != "" {
+		_ = form.WriteField("key", u.key)
 	}
 	if u.text != "" {
 		_ = form.WriteField("url", u.text)
@@ -259,9 +261,9 @@ func TestOnlyThePanelAndTheShareSheetCanStageFiles(t *testing.T) {
 	refused := []upload{
 		{site: "cross-site", origin: "http://evil.test", cookie: true, files: file},
 		{site: "same-site", origin: "http://devmesh.localhost:9999", cookie: true, files: file},
-		{site: "same-origin", origin: testOrigin, cookie: true, files: file},                // the panel's form, without the token
-		{site: "same-origin", origin: testOrigin, cookie: true, csrf: "wrong", files: file}, // a wrong token
-		{site: "same-origin", origin: "http://evil.test", cookie: true, csrf: p.csrf, files: file},
+		{site: "same-origin", origin: testOrigin, cookie: true, files: file},               // the panel's form, without the token
+		{site: "same-origin", origin: testOrigin, cookie: true, key: "wrong", files: file}, // a wrong token
+		{site: "same-origin", origin: "http://evil.test", cookie: true, key: p.key, files: file},
 		{origin: testOrigin, cookie: true, files: file}, // a client that says nothing about itself, without the token
 	}
 	for i, u := range refused {
@@ -278,11 +280,11 @@ func TestOnlyThePanelAndTheShareSheetCanStageFiles(t *testing.T) {
 	// The panel's own form, as browsers send it: with the origin, or with "null" (the pages'
 	// no-referrer policy hides it), always with the token.
 	for _, origin := range []string{testOrigin, "null"} {
-		if w := p.share(upload{site: "same-origin", origin: origin, cookie: true, csrf: p.csrf, files: file}); w.Code != http.StatusSeeOther {
+		if w := p.share(upload{site: "same-origin", origin: origin, cookie: true, key: p.key, files: file}); w.Code != http.StatusSeeOther {
 			t.Errorf("the panel's own form (Origin %s): %d", origin, w.Code)
 		}
 	}
-	if w := p.share(upload{origin: "null", cookie: true, csrf: p.csrf, files: file}); w.Code != http.StatusForbidden {
+	if w := p.share(upload{origin: "null", cookie: true, key: p.key, files: file}); w.Code != http.StatusForbidden {
 		t.Errorf("no word from the browser and no origin: %d, want 403", w.Code)
 	}
 }
@@ -302,8 +304,8 @@ func TestASignInLinkLeadsOnlyToTheSendPage(t *testing.T) {
 		q := r.URL.Query()
 		q.Set("next", next)
 		r.URL.RawQuery = q.Encode()
-		if got := p.do(r).Header().Get("Refresh"); got != "0; url="+want {
-			t.Errorf("next=%q: Refresh %q, want url=%s", next, got, want)
+		if body := p.do(r).Body.String(); !strings.Contains(body, `<meta name="dm-next" content="`+html.EscapeString(want)+`">`) {
+			t.Errorf("next=%q does not lead to %s", next, want)
 		}
 	}
 }
@@ -348,5 +350,73 @@ func TestUpdatesFromSettings(t *testing.T) {
 	}
 	if body := p.get("/partials/settings").Body.String(); !strings.Contains(body, `aria-checked="true"`) {
 		t.Error("the switch does not come back on")
+	}
+}
+
+// --- a session is the cookie AND the key -----------------------------------------------------
+
+// Browsers send a cookie to every port of its host, so a program listening on another loopback
+// port can get the browser to hand it over. With the cookie alone it must get nothing useful.
+func TestACookieAloneIsNotASession(t *testing.T) {
+	p := newPanel(t, mesh.KindPhone)
+	for _, path := range []string{"/partials/fleet", "/partials/doors", "/partials/ports", "/partials/devices",
+		"/partials/approvals", "/partials/settings", "/partials/knocks"} {
+		if w := p.getWithCookieOnly(path); w.Code != http.StatusUnauthorized {
+			t.Errorf("%s with the cookie alone: %d, want 401", path, w.Code)
+		}
+	}
+	for _, path := range []string{"/api/forward", "/api/power", "/api/send", "/api/invite", "/api/approve",
+		"/api/remove", "/api/door/open", "/api/knock/answer", "/api/update", "/api/update/auto", "/api/lock-all"} {
+		r := p.action(path, `{}`)
+		r.Header.Del(keyHeader)
+		if w := p.do(r); w.Code != http.StatusUnauthorized {
+			t.Errorf("%s without the key: %d, want 401", path, w.Code)
+		}
+	}
+	if log := p.auditLog(); log != "" {
+		t.Errorf("a change without the key got as far as the audit log:\n%s", log)
+	}
+}
+
+func TestTheKeyIsNeverWrittenIntoAPage(t *testing.T) {
+	p := newPanel(t, mesh.KindPhone)
+	p.srv.recall.Wait()
+	for _, path := range []string{"/", "/doors", "/ports", "/devices", "/settings", "/send",
+		"/partials/fleet", "/partials/settings", "/partials/devices", "/partials/approvals"} {
+		if body := p.get(path).Body.String(); strings.Contains(body, p.key) || strings.Contains(body, "dm-csrf") {
+			t.Errorf("%s carries the session's key", path)
+		}
+	}
+	// Each session has its own key, and one session's key does not open another.
+	first := p.key
+	p.signIn()
+	if p.key == first {
+		t.Fatal("two sessions share a key")
+	}
+	r := p.request("GET", "/partials/fleet", "")
+	r.AddCookie(p.cookie)
+	r.Header.Set(keyHeader, first)
+	if w := p.do(r); w.Code != http.StatusUnauthorized {
+		t.Errorf("another session's key: %d, want 401", w.Code)
+	}
+}
+
+func TestOnlyTheShareSheetStagesWithoutTheKey(t *testing.T) {
+	p := newPanel(t, mesh.KindPhone)
+	file := map[string]string{"a.txt": "x"}
+	// A program with the cookie posting as the panel's own form, without the key.
+	if w := p.share(upload{site: "same-origin", origin: testOrigin, cookie: true, files: file}); w.Code != http.StatusForbidden {
+		t.Errorf("the panel's form without the key: %d, want 403", w.Code)
+	}
+	// What the share sheet stages is only kept: sending it needs the key.
+	w := p.share(upload{site: "none", cookie: true, files: file})
+	id := strings.TrimPrefix(w.Header().Get("Location"), "/send?id=")
+	r := p.action("/api/send", `{"id":"`+id+`","host":"workstation"}`)
+	r.Header.Del(keyHeader)
+	if w := p.do(r); w.Code != http.StatusUnauthorized {
+		t.Errorf("sending without the key: %d, want 401", w.Code)
+	}
+	if len(p.outboxFiles()) != 1 {
+		t.Error("the staged file is gone")
 	}
 }

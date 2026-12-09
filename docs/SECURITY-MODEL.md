@@ -185,12 +185,20 @@ through it.
   (the link `dm ui` hands to the browser, a shortcut), and with Strict those visits arrive
   without the cookie; a visit only reads a page, and no change relies on `SameSite` (below). A year at most, 90 days without use: the panel is always on and signing in again
   means going to a terminal, so sessions are long and ended on purpose (`Lock this browser`,
-  `Sign out everywhere`). Cookies are shared by every port of a host, so the
-  cookie's name carries the port, and `SameSite` is never what a change relies on (below).
+  `Sign out everywhere`).
+- **The cookie alone is not a session.** Browsers send a cookie to every port of the host it
+  was set for, so any program listening on another loopback port (another app on a phone,
+  another user of a computer) can make the browser visit it and hand the cookie over. A session
+  is therefore the cookie and a key: an HMAC of the session id, handed to the browser once, on
+  the page that redeems the sign-in link, and kept in the browser's storage for the panel's
+  exact origin (port included), which no other origin can read. The panel's scripts send it in
+  `X-DM-Key` with every fragment and every change; it is never written into a page. With the
+  cookie alone a program gets the page frames (names and addresses of the devices, which the
+  page shows) and nothing else: no fragment, no change, no file sent.
 - **Changes.** Every change is a `POST` that must come from one of the panel's own pages: an
   `Origin` equal to the panel's exact address, `Sec-Fetch-Site: same-origin` when the browser
-  sends it, a JSON content type (which a cross-origin form cannot send), and a token derived
-  from the session id. Another local web app, on another port, fails all of them.
+  sends it, a JSON content type (which a cross-origin form cannot send), and the session's key.
+  Another local web app, on another port, fails all of them.
 - **Reading pages.** A page is refused only when another site loads it into something of its
   own (a frame, a script, an image), which `Sec-Fetch-Dest` tells; frames are also forbidden
   by `frame-ancestors 'none'`. Any other visit is served to a signed-in browser: browsers start
@@ -211,9 +219,12 @@ through it.
   or what its Send page uploads is first kept in `outbox/` in the state directory (mode 0700,
   names reduced to plain file names, at most 2 GB and 50 files, deleted after two hours).
   `POST /share` is accepted only from a signed-in browser as its own navigation: the share
-  sheet's (which belongs to no site) or the panel's own form with the session's token. Another
+  sheet's (which belongs to no site) or the panel's own form with the session's key. Another
   site's form is refused, and the browser would not send the session cookie with it. Nothing
-  leaves the device there; sending is a separate, protected action that names the machine.
+  leaves the device there; sending is a separate action that needs the key and names the
+  machine. Android's `Share > Termux` hands what is shared to `dm share --` (files) or
+  `dm share --text --` (text): it is never an option, and a text that names a file on the
+  device is sent as text, never as that file.
 - **Updates.** On phones and Macs the panel starts `dm update` when the hub offers a newer
   client, only in signed mode, where `dm update` verifies the bundle against the device's
   approvers before installing. The panel downloads and verifies nothing itself.
@@ -222,9 +233,13 @@ through it.
 - **Residual risk.** The panel is plain HTTP on the loopback address: another process of the
   same user, or root, can read the traffic and the secret, as it can read the user's devmesh
   key. A browser extension with access to the page can act as the user. On a phone, any app
-  can connect to the loopback address: without a session it gets the sign-in page and nothing
-  else. On a shared device, lock the panel (`Settings → Lock this browser`) or stop it
-  (`dm ui stop`) when you are done.
+  can connect to the loopback address: without the session's key it gets the sign-in page or
+  a page frame and nothing else. A program that holds the panel's port while the panel is not
+  running (Android stops Termux at times) is, to the browser, the panel itself: it can read the
+  key from the browser's storage when the user opens the panel. Plain HTTP on a fixed loopback
+  port cannot prove which program answers. The panel refuses to start when another program
+  holds its IPv6 address, which the friendly name may lead to first. On a shared device, lock
+  the panel (`Settings → Lock this browser`) or stop it (`dm ui stop`) when you are done.
 
 ## Trust dependencies
 

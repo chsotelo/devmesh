@@ -1,7 +1,15 @@
-// Talks to the panel's server. Every change is a JSON POST that carries the session's CSRF
-// token; the answer is always { ok, message, data }.
+// Talks to the panel's server. Everything it asks carries the session's key, which only this
+// origin's pages can read (key.js stored it at sign-in). Every change is a JSON POST; the answer
+// is always { ok, message, data }.
 
-const csrf = document.querySelector('meta[name="dm-csrf"]')?.content ?? "";
+/** The session's key, or "" when this browser has none (it signs in again). */
+export function sessionKey() {
+  try {
+    return window.localStorage.getItem("dm-key") ?? "";
+  } catch {
+    return "";
+  }
+}
 
 function networkMessage() {
   return document.body.dataset.msgNetwork ?? "";
@@ -19,7 +27,7 @@ export async function post(url, body) {
       method: "POST",
       credentials: "same-origin",
       redirect: "error",
-      headers: { "Content-Type": "application/json", "X-DM-CSRF": csrf },
+      headers: { "Content-Type": "application/json", "X-DM-Key": sessionKey() },
       body: JSON.stringify(body ?? {}),
     });
   } catch {
@@ -46,7 +54,7 @@ export async function fragment(url) {
     response = await fetch(url, {
       credentials: "same-origin",
       redirect: "error",
-      headers: { Accept: "text/html" },
+      headers: { Accept: "text/html", "X-DM-Key": sessionKey() },
     });
   } catch {
     return null;

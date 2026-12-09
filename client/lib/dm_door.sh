@@ -316,15 +316,35 @@ EOF
   dm_ssh_include devmesh-door
 }
 
+# dm_door_open_args [TIME] [--only MACHINE] — "--only" restricts the door, so it must never widen
+# it by accident: without a valid machine name after it, nothing is opened.
+dm_door_open_args() {
+  local dur=30m only="" seen=0
+  while (($#)); do
+    case $1 in
+      --only)
+        seen=1
+        only=${2:-}
+        shift $(($# >= 2 ? 2 : 1))
+        ;;
+      *)
+        [[ $dur == 30m && $1 =~ ^[0-9] ]] || dm_die "usage: dm door open [30m|2h] [--only <machine>]"
+        dur=$1
+        shift
+        ;;
+    esac
+  done
+  if ((seen)) && [[ ! $only =~ ^[a-z][a-z0-9-]{0,15}$ ]]; then
+    dm_die "--only needs the name of an approved machine; the door stays closed"
+  fi
+  dm_door_open "$dur" "$only"
+}
+
 dm_door() {
   local sub=${1:-status}
   shift || true
   case $sub in
-    open)
-      [[ ${2:-} != --only ]] || set -- "$1" "${3:-}"
-      [[ ${1:-} != --only ]] || set -- 30m "${2:-}"
-      dm_door_open "$@"
-      ;;
+    open) dm_door_open_args "$@" ;;
     close) dm_door_close ;;
     status | ls) dm_door_status ;;
     *) dm_die "usage: dm door [open [30m|2h] [--only <machine>]|close|status]" ;;

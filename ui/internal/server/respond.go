@@ -94,7 +94,7 @@ func decode(r *http.Request, v any) error {
 }
 
 // action wraps a change to the mesh. It runs only for a signed-in browser, asked by one of the
-// panel's own pages (same origin, JSON, the session's CSRF token), within the rate limit; and
+// panel's own pages (same origin, JSON, the session's key), within the rate limit; and
 // every attempt that gets that far is written to the audit log.
 func (s *Server) action(name string, do func(w http.ResponseWriter, r *http.Request, p Page) (result, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -110,9 +110,11 @@ func (s *Server) action(name string, do func(w http.ResponseWriter, r *http.Requ
 			writeJSON(w, http.StatusUnauthorized, reply{Message: p.T("error.signin")})
 			return
 		}
-		if !s.sessions.CSRFValid(id, r.Header.Get(csrfHeader)) {
-			s.refused(r, "change without the session's token")
-			writeJSON(w, http.StatusForbidden, reply{Message: p.T("error.forbidden")})
+		if !s.sessions.CSRFValid(id, r.Header.Get(keyHeader)) {
+			s.refused(r, "change without the session's key")
+			// Sign in again: a browser signed in before keys existed has none to send.
+			w.Header().Set("X-DM-Signin", "1")
+			writeJSON(w, http.StatusUnauthorized, reply{Message: p.T("error.signin")})
 			return
 		}
 		if !s.changes.Allow(s.now()) {

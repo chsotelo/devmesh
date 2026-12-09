@@ -12,7 +12,10 @@ const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 
 	"img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; " +
 	"worker-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
-const csrfHeader = "X-DM-CSRF"
+// keyHeader carries the session's key: the second half of a session, kept by the browser in
+// the storage of this exact origin (port included) and sent by the panel's own scripts. It is
+// handed out once, when a sign-in link is redeemed, and never written into a page.
+const keyHeader = "X-DM-Key"
 
 type ctxKey int
 
@@ -134,7 +137,10 @@ func (s *Server) partial(next http.HandlerFunc) http.Handler {
 			return
 		}
 		id := s.sessionOf(r)
-		if id == "" {
+		if id == "" || !s.sessions.CSRFValid(id, r.Header.Get(keyHeader)) {
+			if id != "" {
+				s.refused(r, "fragment without the session's key")
+			}
 			w.Header().Set("X-DM-Signin", "1")
 			http.Error(w, "sign in", http.StatusUnauthorized)
 			return
