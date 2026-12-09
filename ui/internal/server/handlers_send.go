@@ -104,7 +104,13 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	if site != "none" && r.Header.Get("Origin") != "http://"+r.Host {
+	// A form posted from a page whose policy is "no referrer" (every page of the panel) says
+	// "Origin: null" even to its own server. The browser's own word that the form is the
+	// panel's (same-origin) is what counts then; a client that sends no such word must name
+	// the panel as its origin.
+	origin := r.Header.Get("Origin")
+	if site == "same-origin" && origin != "null" && origin != "http://"+r.Host ||
+		site == "" && origin != "http://"+r.Host {
 		s.refused(r, "share from elsewhere")
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return

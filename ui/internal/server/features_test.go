@@ -275,8 +275,15 @@ func TestOnlyThePanelAndTheShareSheetCanStageFiles(t *testing.T) {
 	if left := p.outboxFiles(); len(left) != 0 {
 		t.Fatalf("a refused upload left files: %v", left)
 	}
-	if w := p.share(upload{site: "same-origin", origin: testOrigin, cookie: true, csrf: p.csrf, files: file}); w.Code != http.StatusSeeOther {
-		t.Errorf("the panel's own form: %d", w.Code)
+	// The panel's own form, as browsers send it: with the origin, or with "null" (the pages'
+	// no-referrer policy hides it), always with the token.
+	for _, origin := range []string{testOrigin, "null"} {
+		if w := p.share(upload{site: "same-origin", origin: origin, cookie: true, csrf: p.csrf, files: file}); w.Code != http.StatusSeeOther {
+			t.Errorf("the panel's own form (Origin %s): %d", origin, w.Code)
+		}
+	}
+	if w := p.share(upload{origin: "null", cookie: true, csrf: p.csrf, files: file}); w.Code != http.StatusForbidden {
+		t.Errorf("no word from the browser and no origin: %d, want 403", w.Code)
 	}
 }
 

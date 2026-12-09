@@ -7,6 +7,15 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-12-09
+
+### Fixed
+
+- Send → "Continue" answered "forbidden". The panel's pages ask browsers not to reveal where a
+  request comes from, so the browser posted the form with `Origin: null`, and the upload was
+  refused as if it came from elsewhere. The browser's own statement that the form is the
+  panel's, plus the session's token, is what is checked now.
+
 ## [0.16.1] - 2026-12-09
 
 ### Added
