@@ -165,6 +165,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/refresh", s.action("refresh", s.apiRefresh))
 	mux.Handle("POST /api/notify", s.action("notify", s.apiNotify))
 	mux.Handle("POST /api/update", s.action("update", s.apiUpdate))
+	mux.Handle("POST /api/update/check", s.action("update-check", s.apiUpdateCheck))
+	mux.Handle("POST /api/update/auto", s.action("update-auto", s.apiUpdateAuto))
 	mux.Handle("POST /api/send", s.action("send", s.apiSend))
 	mux.Handle("POST /api/send/drop", s.action("send-drop", s.apiSendDrop))
 	mux.Handle("POST /api/language", s.action("language", s.apiLanguage))

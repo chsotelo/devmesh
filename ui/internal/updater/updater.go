@@ -17,6 +17,7 @@ import (
 
 const (
 	recordName = "update.json"
+	offName    = "update-auto-off" // present: the user turned automatic updates off here
 	// A version whose install was started is not started again for this long: an install that
 	// fails must not be retried in a loop.
 	retryAfter = 6 * time.Hour
@@ -63,7 +64,7 @@ func (u *Updater) Check(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	info, err := u.Backend.UpdateInfo(ctx)
-	if err != nil || !info.Newer || info.Mode != mesh.UpdateAuto {
+	if err != nil || !info.Newer || info.Mode != mesh.UpdateAuto || !Auto(u.StateDir) {
 		return false
 	}
 	now := u.Now()
@@ -106,4 +107,23 @@ func Last(stateDir string) (Record, bool) {
 		return Record{}, false
 	}
 	return r, true
+}
+
+// Auto reports whether this device installs updates by itself (the user's choice; on unless
+// turned off in the panel).
+func Auto(stateDir string) bool {
+	_, err := os.Stat(filepath.Join(stateDir, offName))
+	return err != nil
+}
+
+// SetAuto records the user's choice.
+func SetAuto(stateDir string, on bool) error {
+	path := filepath.Join(stateDir, offName)
+	if on {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return os.WriteFile(path, nil, 0o600)
 }

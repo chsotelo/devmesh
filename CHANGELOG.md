@@ -7,6 +7,14 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-09
+
+### Added
+
+- Settings → Version: a "Check now" button that asks the hub at once, an "Update to X" button
+  whenever a newer version is there, and a switch to turn automatic updates on or off for the
+  device (its choice is kept by the panel; signed mode is still required for them).
+
 ## [0.16.0] - 2026-12-09
 
 ### Added

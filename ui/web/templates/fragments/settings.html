@@ -29,14 +29,28 @@
       <div class="facts__row"><dt>{{.T "update.current"}}</dt><dd>devmesh {{.Update.Current}}</dd></div>
       {{if .Update.Available}}<div class="facts__row"><dt>{{.T "update.available"}}</dt><dd>devmesh {{.Update.Available}}</dd></div>{{end}}
     </dl>
-    {{if .Update.Mode}}<p class="card__text">{{.T (print "update.mode." .Update.Mode)}}</p>{{end}}
     {{if .Update.Last}}<p class="help help--inline">{{.Update.Last}}</p>{{end}}
-    {{if .Update.CanStart}}
     <div class="row">
+      {{if .Update.CanStart}}
       <button class="btn btn--primary" type="button" data-action="/api/update">
-        <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>{{.T "update.now"}}
+        <svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>{{.T "update.now" .Update.Available}}
+      </button>
+      {{end}}
+      <button class="btn" type="button" data-action="/api/update/check">
+        <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>{{.T "update.check"}}
       </button>
     </div>
+    {{if .Update.CanAuto}}
+    <div class="setting">
+      <div class="setting__text">
+        <p class="setting__title" id="update-auto-label">{{.T "update.auto.title"}}</p>
+        <p class="setting__sub">{{.T "update.mode.auto"}}</p>
+      </div>
+      <button class="switch" type="button" role="switch" aria-checked="{{if .Update.AutoOn}}true{{else}}false{{end}}" aria-labelledby="update-auto-label"
+              data-action="/api/update/auto" data-b-on="{{if .Update.AutoOn}}0{{else}}1{{end}}"><span class="switch__knob" aria-hidden="true"></span></button>
+    </div>
+    {{else if .Update.Mode}}
+    <p class="card__text">{{.T (print "update.mode." .Update.Mode)}}</p>
     {{end}}
   </div>
 </section>

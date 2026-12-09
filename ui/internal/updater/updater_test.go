@@ -67,3 +67,24 @@ func TestAFailedInstallIsNotRetriedInALoop(t *testing.T) {
 		t.Fatal("a newer version was held back by the older attempt")
 	}
 }
+
+func TestTheUserCanTurnAutomaticUpdatesOff(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	f := &fake{info: mesh.Update{Current: "1.0.0", Available: "1.1.0", Newer: true, Mode: mesh.UpdateAuto}}
+	u := newUpdater(t, f, &now)
+	if !Auto(u.StateDir) {
+		t.Fatal("automatic updates are not on by default")
+	}
+	if err := SetAuto(u.StateDir, false); err != nil {
+		t.Fatal(err)
+	}
+	if u.Check(context.Background()); f.started != 0 || Auto(u.StateDir) {
+		t.Fatalf("installed with automatic updates off (started %d)", f.started)
+	}
+	if err := SetAuto(u.StateDir, true); err != nil {
+		t.Fatal(err)
+	}
+	if u.Check(context.Background()); f.started != 1 {
+		t.Fatal("turning them back on did not install")
+	}
+}

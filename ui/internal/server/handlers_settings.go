@@ -62,6 +62,8 @@ func (s *Server) updateView(p Page, u known[mesh.Update]) updateView {
 		v.Known = true
 		v.Current, v.Available, v.Newer, v.Mode = u.Value.Current, u.Value.Available, u.Value.Newer, u.Value.Mode
 		v.CanStart = v.Newer && v.Mode != mesh.UpdateSystem && !s.demo
+		v.CanAuto = v.Mode == mesh.UpdateAuto
+		v.AutoOn = v.CanAuto && updater.Auto(s.stateDir)
 	}
 	if last, ok := updater.Last(s.stateDir); ok && last.To == v.Current {
 		v.Last = p.T("update.last", last.From, last.To, stamp(last.At))
@@ -87,6 +89,42 @@ func (s *Server) apiUpdate(w http.ResponseWriter, r *http.Request, p Page) (resu
 		return res, err
 	}
 	res.Message = p.T("update.started", u.Value.Available)
+	return res, nil
+}
+
+// apiUpdateCheck asks the hub now which version it offers.
+func (s *Server) apiUpdateCheck(w http.ResponseWriter, r *http.Request, p Page) (result, error) {
+	u, err := s.backend.UpdateInfo(r.Context())
+	if err != nil {
+		return result{}, err
+	}
+	s.recall.Set(keyUpdate, u)
+	res := result{Target: u.Available}
+	switch {
+	case u.Available == "":
+		return res, refuse("update.unknown")
+	case u.Newer:
+		res.Message = p.T("update.found", u.Available)
+	default:
+		res.Message = p.T("update.none", u.Current)
+	}
+	return res, nil
+}
+
+// apiUpdateAuto turns installing by itself on or off for this device.
+func (s *Server) apiUpdateAuto(w http.ResponseWriter, r *http.Request, p Page) (result, error) {
+	var in struct {
+		On bool `json:"on"`
+	}
+	if err := decode(r, &in); err != nil {
+		return result{}, err
+	}
+	res := result{Target: map[bool]string{true: "on", false: "off"}[in.On]}
+	if err := updater.SetAuto(s.stateDir, in.On); err != nil {
+		s.log.Printf("update preference: %v", err)
+		return res, refuse("error.internal")
+	}
+	res.Message = p.T("update.auto." + res.Target)
 	return res, nil
 }
 

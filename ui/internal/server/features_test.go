@@ -320,3 +320,26 @@ func (p *panel) auditLog() string {
 	data, _ := os.ReadFile(filepath.Join(p.dir, "audit.log"))
 	return string(data)
 }
+
+func TestUpdatesFromSettings(t *testing.T) {
+	p := newPanel(t, mesh.KindPhone)
+	if code, out := p.post("/api/update/check", `{}`); code != http.StatusOK || !strings.Contains(out.Message, "0.16.0") {
+		t.Fatalf("check: %d %+v", code, out)
+	}
+	body := p.get("/partials/settings").Body.String()
+	if !strings.Contains(body, `data-action="/api/update/check"`) || !strings.Contains(body, `role="switch" aria-checked="true"`) {
+		t.Fatalf("settings offer no check or no switch that is on:\n%s", body)
+	}
+	if code, _ := p.post("/api/update/auto", `{"on":false}`); code != http.StatusOK {
+		t.Fatalf("turn off: %d", code)
+	}
+	if body := p.get("/partials/settings").Body.String(); !strings.Contains(body, `aria-checked="false"`) || !strings.Contains(body, `data-b-on="1"`) {
+		t.Errorf("the switch does not show that automatic updates are off:\n%s", body)
+	}
+	if code, _ := p.post("/api/update/auto", `{"on":true}`); code != http.StatusOK {
+		t.Fatalf("turn on: %d", code)
+	}
+	if body := p.get("/partials/settings").Body.String(); !strings.Contains(body, `aria-checked="true"`) {
+		t.Error("the switch does not come back on")
+	}
+}

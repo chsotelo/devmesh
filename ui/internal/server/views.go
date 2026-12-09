@@ -341,6 +341,8 @@ type updateView struct {
 	Newer     bool
 	Mode      string
 	CanStart  bool
+	CanAuto   bool   // this device may install by itself (signed keys, not a Linux machine)
+	AutoOn    bool   // and the user has that turned on
 	Last      string // the sentence about the last update this device made by itself
 }
 
