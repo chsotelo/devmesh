@@ -288,6 +288,13 @@ docker cp "$REPO/client" dm-lap:/tmp/dist-client
 check "dm update's installer adds the hooks and applies the firewall" x dm-lap env DM_DIST_DIR=/tmp/dist-client \
   DM_VERSION="$(cat "$REPO/VERSION")" bash -c 'source "$DM_DIST_DIR/lib/bootstrap_linux.sh" && linux_install_client'
 check_not "older machine: lap:8000 is blocked after the update" lap_curl dm-pc2
+# The web panel travels in the same bundle when it was built (make ui-dist).
+if compgen -G "$REPO/client/libexec/dm-ui-*" >/dev/null; then
+  check "the installer keeps the panel binary of this platform, and it runs" bash -c \
+    "[ \"\$(docker exec dm-lap /usr/local/share/devmesh/libexec/dm-ui version)\" = \"$(cat "$REPO/VERSION")\" ]"
+  check "dm ui finds the installed panel" bash -c \
+    "[ \"\$(docker exec -u dev dm-lap bash -lc 'dm ui version')\" = \"$(cat "$REPO/VERSION")\" ]"
+fi
 check "older machine: hooks present once" bash -c \
   "[ \"\$(docker exec dm-lap grep -c 'devmesh-node-fw' /etc/wireguard/devmesh.conf)\" = 2 ]"
 x dm-lap pkill -f 'http.server 8000' || true
