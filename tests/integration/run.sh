@@ -131,7 +131,8 @@ enroll() {
 
 # ---------------------------------------------------------------------------------
 say "containers"
-docker network create "$NET" >/dev/null
+# IT_SUBNET (optional, e.g. 10.99.37.0/24): for a Docker whose default address pools are used up.
+docker network create ${IT_SUBNET:+--subnet "$IT_SUBNET"} "$NET" >/dev/null
 start_host dm-hub devmesh-it:20.04 "$HUB_HOST"
 start_host dm-lap devmesh-it:24.04
 start_host dm-pc2 devmesh-it:22.04
