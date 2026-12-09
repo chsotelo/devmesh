@@ -156,8 +156,10 @@ through it.
   can open the panel are the people who can already run `dm` as that user. A link works once,
   for five minutes; ten bad attempts a minute are allowed. A panel running as a service prints
   no link, so none ends up in a log.
-- **Sessions.** A random 256-bit id in an `HttpOnly`, `SameSite=Strict` cookie; only its SHA-256
-  is stored. A year at most, 90 days without use: the panel is always on and signing in again
+- **Sessions.** A random 256-bit id in an `HttpOnly`, `SameSite=Lax` cookie; only its SHA-256
+  is stored. Lax and not Strict, because the panel is opened from outside itself all the time
+  (the link `dm ui` hands to the browser, a shortcut), and with Strict those visits arrive
+  without the cookie; a visit only reads a page, and no change relies on `SameSite` (below). A year at most, 90 days without use: the panel is always on and signing in again
   means going to a terminal, so sessions are long and ended on purpose (`Lock this browser`,
   `Sign out everywhere`). Cookies are shared by every port of a host, so the
   cookie's name carries the port, and `SameSite` is never what a change relies on (below).

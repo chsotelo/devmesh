@@ -7,6 +7,16 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-09
+
+### Fixed
+
+- `dm ui` on a phone or tablet opened the sign-in page instead of the panel. The link reaches
+  the browser from another app (Termux), browsers treat that visit as started by another site,
+  and the session cookie (`SameSite=Strict`, set half way through a redirect) was not sent
+  with it. Signing in now ends on a page of its own that goes on to the panel, and the cookie
+  is `SameSite=Lax`, so a visit that starts outside the panel is signed in too.
+
 ## [0.15.1] - 2026-12-09
 
 ### Changed

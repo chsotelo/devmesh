@@ -1,0 +1,12 @@
+{{/* Shown for an instant after a sign-in link was accepted; the server sends the browser on
+     to the panel (a Refresh header), and the button is there if it does not. */}}
+{{define "content"}}
+<section class="signin card" aria-labelledby="welcome-title">
+  <svg class="signin__logo" aria-hidden="true"><use href="#i-logo"/></svg>
+  <h1 class="signin__title" id="welcome-title">{{.T "signin.done"}}</h1>
+  <p class="signin__text">{{.T "signin.done_text"}}</p>
+  <a class="btn btn--primary btn--large" href="/">{{.T "signin.continue"}}</a>
+</section>
+{{end}}
+
+{{define "dialogs"}}{{end}}

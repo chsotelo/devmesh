@@ -208,5 +208,8 @@
   "signin.enter": "Entrar",
   "signin.failed": "Ese enlace ya se usó o caducó. Pide uno nuevo.",
   "signin.why": "El enlace sirve una vez y durante cinco minutos.",
-  "ports.of": "Puertos de %s"
+  "ports.of": "Puertos de %s",
+  "signin.done": "Ya entraste",
+  "signin.done_text": "Este navegador ya tiene sesión en el panel de este dispositivo.",
+  "signin.continue": "Abrir el panel"
 }

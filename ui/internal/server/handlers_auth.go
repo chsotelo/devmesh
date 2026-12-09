@@ -51,10 +51,24 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSession(w, id, int(auth.SessionTTL/time.Second))
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	// Not a redirect: a link opened from another app (the terminal on a phone, a chat) starts a
+	// navigation that browsers treat as coming from another site, and some do not send a cookie
+	// set half way through it. This page is the end of that navigation; going on from here is
+	// the panel's own.
+	p := s.newPage(r, "")
+	p.Title = p.T("signin.done")
+	w.Header().Set("Refresh", "0; url=/")
+	s.renderPage(w, http.StatusOK, "welcome", "bare", signInView{Page: p})
 }
 
-// setSession writes the session cookie. It is HttpOnly (no script reads it) and SameSite=Strict.
+// setSession writes the session cookie. It is HttpOnly: no script reads it.
+//
+// SameSite is Lax, not Strict: with Strict, opening the panel from anywhere outside it (the
+// link "dm ui" hands to the browser, a bookmark in another app, a home-screen shortcut on some
+// phones) arrives without the cookie and looks signed out. Lax sends it on such top-level
+// visits and on nothing else from other sites. No protection relies on it: a visit only reads
+// a page, and every change needs the panel's own origin, JSON and the session's token.
+//
 // It is not marked Secure: the panel is plain HTTP on the loopback address, which never leaves
 // this device, and browsers disagree on Secure cookies there.
 func (s *Server) setSession(w http.ResponseWriter, id string, maxAge int) {
@@ -64,7 +78,7 @@ func (s *Server) setSession(w http.ResponseWriter, id string, maxAge int) {
 		Path:     "/",
 		MaxAge:   maxAge,
 		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 	})
 }
 
@@ -97,6 +111,6 @@ func (s *Server) apiLanguage(w http.ResponseWriter, r *http.Request, p Page) (re
 	if !s.words.Has(in.Lang) {
 		return result{}, refuse("error.invalid")
 	}
-	http.SetCookie(w, &http.Cookie{Name: langCookie, Value: in.Lang, Path: "/", MaxAge: 365 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: langCookie, Value: in.Lang, Path: "/", MaxAge: 365 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	return result{Target: in.Lang, Data: map[string]bool{"reload": true}}, nil
 }

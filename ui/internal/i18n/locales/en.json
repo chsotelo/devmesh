@@ -208,5 +208,8 @@
   "signin.enter": "Enter",
   "signin.failed": "That link was already used or has expired. Get a new one.",
   "signin.why": "The link works once and for five minutes.",
-  "ports.of": "Ports of %s"
+  "ports.of": "Ports of %s",
+  "signin.done": "You are in",
+  "signin.done_text": "This browser is now signed in to the panel of this device.",
+  "signin.continue": "Open the panel"
 }

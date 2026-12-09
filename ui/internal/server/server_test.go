@@ -65,8 +65,8 @@ func (p *panel) signIn() {
 		p.t.Fatal(err)
 	}
 	res := p.do(p.request("GET", "/auth?t="+token, ""))
-	if res.Code != http.StatusSeeOther || res.Header().Get("Location") != "/" {
-		p.t.Fatalf("sign in: %d -> %q", res.Code, res.Header().Get("Location"))
+	if !signedIn(res) {
+		p.t.Fatalf("sign in: %d, Refresh %q", res.Code, res.Header().Get("Refresh"))
 	}
 	for _, c := range res.Result().Cookies() {
 		if c.Name == "dmui_7373" {
@@ -76,10 +76,16 @@ func (p *panel) signIn() {
 	if p.cookie == nil {
 		p.t.Fatal("no session cookie")
 	}
-	if !p.cookie.HttpOnly || p.cookie.SameSite != http.SameSiteStrictMode {
-		p.t.Errorf("session cookie is not HttpOnly + SameSite=Strict: %+v", p.cookie)
+	if !p.cookie.HttpOnly || p.cookie.SameSite != http.SameSiteLaxMode {
+		p.t.Errorf("session cookie is not HttpOnly + SameSite=Lax: %+v", p.cookie)
 	}
 	p.csrf = regexp.MustCompile(`name="dm-csrf" content="([^"]+)"`).FindStringSubmatch(p.get("/").Body.String())[1]
+}
+
+// signedIn reports whether w is the answer to an accepted sign-in link: a page of its own (not
+// a redirect, so the cookie is in place before the panel is asked for) that goes on to "/".
+func signedIn(w *httptest.ResponseRecorder) bool {
+	return w.Code == http.StatusOK && w.Header().Get("Refresh") == "0; url=/" && strings.Contains(w.Body.String(), `href="/"`)
 }
 
 func (p *panel) request(method, path, body string) *http.Request {
@@ -185,16 +191,16 @@ func TestNothingWithoutSigningIn(t *testing.T) {
 func TestLinksWorkOnceAndBadOnesAreCounted(t *testing.T) {
 	p := newPanel(t, mesh.KindMachine)
 	token, _ := p.secret.NewLinkToken(time.Now())
-	if w := p.do(p.request("GET", "/auth?t="+token, "")); w.Header().Get("Location") != "/" {
-		t.Fatalf("first use: -> %q", w.Header().Get("Location"))
+	if w := p.do(p.request("GET", "/auth?t="+token, "")); !signedIn(w) {
+		t.Fatalf("first use: %d", w.Code)
 	}
 	if w := p.do(p.request("GET", "/auth?t="+token, "")); w.Header().Get("Location") != "/signin?failed" {
 		t.Errorf("second use: -> %q", w.Header().Get("Location"))
 	}
 	// The whole link pasted into the form works too.
 	token, _ = p.secret.NewLinkToken(time.Now())
-	if w := p.do(p.request("GET", "/auth?t="+"http%3A%2F%2F127.0.0.1%3A7373%2Fauth%3Ft%3D"+token, "")); w.Header().Get("Location") != "/" {
-		t.Errorf("pasted link: -> %q", w.Header().Get("Location"))
+	if w := p.do(p.request("GET", "/auth?t="+"http%3A%2F%2F127.0.0.1%3A7373%2Fauth%3Ft%3D"+token, "")); !signedIn(w) {
+		t.Errorf("pasted link: %d", w.Code)
 	}
 	last := 0
 	for i := 0; i < 12; i++ {
@@ -202,6 +208,38 @@ func TestLinksWorkOnceAndBadOnesAreCounted(t *testing.T) {
 	}
 	if last != http.StatusTooManyRequests {
 		t.Errorf("after many bad links: %d, want 429", last)
+	}
+}
+
+// A link opened from another app is, to the browser, a visit that another site started.
+func TestALinkOpenedFromAnotherAppSignsIn(t *testing.T) {
+	p := newPanel(t, mesh.KindMachine)
+	token, _ := p.secret.NewLinkToken(time.Now())
+	r := p.request("GET", "/auth?t="+token, "")
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	r.Header.Set("Sec-Fetch-Mode", "navigate")
+	r.Header.Set("Sec-Fetch-Dest", "document")
+	w := p.do(r)
+	if !signedIn(w) {
+		t.Fatalf("sign in from another app: %d", w.Code)
+	}
+	var cookie *http.Cookie
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "dmui_7373" {
+			cookie = c
+		}
+	}
+	if cookie == nil || cookie.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("cookie = %+v", cookie)
+	}
+	// The visit that follows, and any later one that starts outside the panel, is signed in.
+	r = p.request("GET", "/", "")
+	r.AddCookie(cookie)
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	r.Header.Set("Sec-Fetch-Mode", "navigate")
+	r.Header.Set("Sec-Fetch-Dest", "document")
+	if w := p.do(r); w.Code != http.StatusOK {
+		t.Errorf("the panel after signing in: %d", w.Code)
 	}
 }
 
