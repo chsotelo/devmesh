@@ -1,0 +1,69 @@
+{{/* Devices that wait for a signature, and this device's part in trust. Comes from the hub. */}}
+{{define "fragment-approvals"}}
+{{if not .Loaded}}
+<div class="card skeleton skeleton--line" aria-hidden="true"></div>
+{{else}}
+{{if .Err}}
+<p class="notice notice--danger"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>{{.Err}}</span></p>
+{{end}}
+
+{{if .Pending}}
+<section class="section" aria-labelledby="devices-pending">
+  <header class="section__head">
+    <h2 class="section__title" id="devices-pending">{{.T "approve.waiting"}}</h2>
+    <span class="count count--attention">{{len .Pending}}</span>
+  </header>
+  <ul class="list list--attention">
+    {{range .Pending}}
+    <li class="list__row">
+      <span class="list__icon list__icon--attention" aria-hidden="true"><svg class="icon"><use href="#i-shield"/></svg></span>
+      <div class="list__main">
+        <p class="list__title">{{.Name}}</p>
+        <p class="list__sub">{{.KindLabel}}{{if .EnrolledAt}} · {{$.T "approve.joined" .EnrolledAt}}{{end}}{{if .Origin}} · {{.Origin}}{{end}}</p>
+      </div>
+      <div class="list__end">
+        {{if $.IsApprover}}
+        <button class="btn btn--primary btn--small" type="button" data-open-dialog="dialog-approve" data-fill-name="{{.Name}}"
+                {{if .NeedsClient}}data-flag-client="1"{{end}} {{if .NeedsHost}}data-flag-host="1"{{end}}>{{$.T "approve.action"}}</button>
+        {{end}}
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{if not .IsApprover}}<p class="help">{{.T "approve.not_approver"}}</p>{{end}}
+</section>
+{{end}}
+
+<section class="section" aria-labelledby="devices-trust">
+  <header class="section__head">
+    <h2 class="section__title" id="devices-trust">{{.T "trust.title"}}</h2>
+    <span class="pill pill--{{if .Signed}}on{{else}}unknown{{end}} section__aside">{{if .Signed}}{{.T "trust.signed"}}{{else}}{{.T "trust.open"}}{{end}}</span>
+  </header>
+  <div class="card card--pad">
+    <p class="card__text">{{if .Signed}}{{.T "trust.signed_text"}}{{else}}{{.T "trust.open_text"}}{{end}}</p>
+    {{if .Mine}}
+    <h3 class="card__label">{{.T "trust.mine"}}</h3>
+    <ul class="keys">
+      {{range .Mine}}
+      <li class="keys__row">
+        <span class="keys__label">{{.Label}}</span>
+        <code class="keys__value">{{.Head}}<mark class="keys__tail">{{.Tail}}</mark></code>
+        <button class="btn btn--ghost btn--icon" type="button" data-copy="{{.Tail}}" aria-label="{{$.T "trust.copy_tail"}}">
+          <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
+        </button>
+      </li>
+      {{end}}
+    </ul>
+    <p class="help help--inline">{{.T "trust.tail_help"}}</p>
+    {{end}}
+    {{if .Approvers}}
+    <h3 class="card__label">{{.T "trust.approvers"}}</h3>
+    <ul class="tags">
+      {{range .Approvers}}<li class="tag tag--plain">{{.Name}}</li>{{end}}
+    </ul>
+    {{end}}
+    {{if .IsApprover}}<p class="help help--inline">{{.T "trust.is_approver"}}</p>{{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

@@ -116,6 +116,7 @@ lan_state() { mkdir -p "$NODE_RUN" && printf '%s\n' "$1" >"$NODE_RUN/lan"; }
   fw lan
   [ "$(lan_rules)" = "DEVMESH-LAN -i lo -j RETURN
 DEVMESH-LAN -i devmesh -j RETURN
+DEVMESH-LAN -p udp -m conntrack --ctstate ESTABLISHED -j RETURN
 DEVMESH-LAN -j DROP" ]
   [ "$(grep -c '^INPUT .*DEVMESH-LAN' "$STUB_IPT")" -eq 2 ]
   grep -qxF "INPUT -p tcp --dport 22 -j DEVMESH-LAN" "$STUB_IPT"
@@ -128,6 +129,7 @@ DEVMESH-LAN -j DROP" ]
   fw lan
   [ "$(lan_rules)" = "DEVMESH-LAN -i lo -j RETURN
 DEVMESH-LAN -i devmesh -j RETURN
+DEVMESH-LAN -p udp -m conntrack --ctstate ESTABLISHED -j RETURN
 DEVMESH-LAN -i wlp1s0 -s 192.168.18.0/24 -j ACCEPT
 DEVMESH-LAN -j DROP" ]
 }
@@ -149,7 +151,7 @@ DEVMESH-LAN -j DROP" ]
   fw lan
   fw up devmesh
   fw down devmesh
-  [ "$(lan_rules | wc -l)" -eq 3 ]
+  [ "$(lan_rules | wc -l)" -eq 4 ]
   grep -qxF "INPUT -p tcp --dport 22 -j DEVMESH-LAN" "$STUB_IPT"
 }
 
@@ -214,7 +216,7 @@ lan_node() {
   node_lan forget
   ! grep -q DM_LAN_TRUST "$NODE_ETC/node.conf"
   [ -z "$(cat "$NODE_RUN/lan")" ]
-  [ "$(lan_rules | wc -l)" -eq 3 ]
+  [ "$(lan_rules | wc -l)" -eq 4 ]
 }
 
 @test "lan: trust, forget and apply need root; status does not" {
@@ -375,4 +377,40 @@ node() { DEVMESH_ALLOW_NONROOT=1 bash "$REPO/client/sbin/devmesh-node" "$@"; }
   [[ $output == *"sudo devmesh-node mesh open <tcp|udp>/<port>"* ]]
   [[ $output == *"sudo devmesh-node mesh close"* ]]
   [[ $output == *"dm port"* ]]
+}
+
+@test "node-fw: writes whether the firewall is in place; without iptables it says off" {
+  export NODE_RUN=$BATS_TEST_TMPDIR/run
+  fw up devmesh
+  [ "$(cat "$NODE_RUN/mesh-fw")" = on ]
+  fw down devmesh
+  [ "$(cat "$NODE_RUN/mesh-fw")" = off ]
+  fw up devmesh
+  # A PATH with everything the script needs but iptables.
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  for b in bash cat wc install; do ln -sf "$(command -v "$b")" "$BATS_TEST_TMPDIR/bin/$b"; done
+  run env PATH="$BATS_TEST_TMPDIR/bin" "$BASH" "$FW" up devmesh
+  [ "$status" -eq 0 ]
+  [ "$(cat "$NODE_RUN/mesh-fw")" = off ]
+}
+
+@test "dm mesh: says so when the firewall is not in place" {
+  setup_client
+  dm_platform() { printf 'linux\n'; }
+  DM_RUN=$BATS_TEST_TMPDIR/none run dm_mesh
+  [[ $output == *"NOT active"* && $output != *"every other port is blocked"* ]]
+  printf 'on\n' >"$BATS_TEST_TMPDIR/mesh-fw"
+  DM_RUN=$BATS_TEST_TMPDIR run dm_mesh
+  [[ $output == *"every other port is blocked"* && $output != *"NOT active"* ]]
+}
+
+@test "bootstrap: iptables is installed only where it is missing" {
+  source "$REPO/client/lib/bootstrap_common.sh"
+  DM_DIST_DIR=$REPO/client source "$REPO/client/lib/bootstrap_linux.sh"
+  apt-get() { printf 'apt %s\n' "$*"; }
+  run linux_pkg_install
+  [[ $output != *iptables* ]]
+  command() { [[ $* == "-v iptables" ]] && return 1; builtin command "$@"; }
+  run linux_pkg_install
+  [[ $output == *"curl iptables"* ]]
 }

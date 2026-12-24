@@ -151,6 +151,27 @@ revokes that device's Herdr keys on the machines that are online.
 
 `dm` with no arguments prints help. Hub side (as root): `devmesh invite|remove|ls|check|gc|backup|restore|apply|dist`.
 
+## Web panel
+
+The mesh in a browser tab: which machines are on, wake, suspend and power off, doors into
+phones, ports, devices and approvals, and files sent to a machine (on Android, straight from
+the share sheet). A machine or an agent can knock on a phone's door (`dm knock tablet 20m
+why`): the phone shows the request and one tap lets that machine in, alone. It covers devmesh
+itself; terminals and agents stay with Herdr.
+
+```
+http://devmesh.localhost:7373
+```
+
+It is installed with the client and kept running on every device (systemd, launchd, or the
+Termux shell), so that address always answers on the device you are holding. `dm ui` opens it
+already signed in; the browser then stays signed in.
+
+It listens on the device itself and nowhere else, has no password (the way in is a one-time
+link that only someone at that device's terminal can get), and does what `dm` does, as you.
+On a phone it can be installed as an app from the browser. To try it without a mesh:
+`dm ui serve --demo machine`. How it is built: [ui/README.md](ui/README.md).
+
 ## How it compares
 
 | | devmesh | Tailscale + tmux | Headscale / NetBird | Claude Code Remote Control | Moshi / Termius |
@@ -178,6 +199,9 @@ risks and exposed ports: [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md). To re
 vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Develop
+
+The web panel has its own checks: `make ui-check` (gofmt, vet, tests). `make ui` builds it.
+
 
 ```sh
 brew install bash bats-core shellcheck shfmt age   # macOS

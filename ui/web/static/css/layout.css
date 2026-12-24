@@ -1,0 +1,149 @@
+/* The page frame: navigation beside the content on wide screens, under it on phones. */
+
+.app {
+  display: grid;
+  grid-template-columns: var(--nav-width) minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.app__body {
+  min-width: 0;
+}
+
+.main {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-8) var(--space-10);
+  outline: none;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.page-head__title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.page-head__lead {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  max-width: 60ch;
+}
+
+.page-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.section {
+  margin-top: var(--space-8);
+}
+
+.section:first-child {
+  margin-top: 0;
+}
+
+/* A refreshed region is a wrapper around sections: it keeps their rhythm. */
+.main > [data-partial] + [data-partial],
+.main > [data-partial] + .section,
+.main > .section + [data-partial],
+.main > .chips + [data-partial] {
+  margin-top: var(--space-8);
+}
+
+.main > .chips + [data-partial] {
+  margin-top: 0;
+}
+
+.section__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  min-height: 28px;
+}
+
+.section__title {
+  font-size: var(--text-sm);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.section__aside {
+  margin-left: auto;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--space-4);
+}
+
+.grid--compact {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+.banner {
+  padding: var(--space-2) var(--space-4);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: center;
+}
+
+.banner--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* Phones and narrow windows: one column, navigation fixed at the bottom. */
+@media (max-width: 860px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .main {
+    padding: var(--space-5) var(--space-4) calc(88px + env(safe-area-inset-bottom));
+  }
+
+  .page-head__title {
+    font-size: var(--text-xl);
+  }
+
+  .grid,
+  .grid--compact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tablets held upright: the navigation is already at the bottom, and two cards fit side by side. */
+@media (min-width: 600px) and (max-width: 860px) {
+  .grid,
+  .grid--compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Moving between pages cross-fades instead of flashing white (where the browser can). */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  ::view-transition-group(root) {
+    animation-duration: 110ms;
+  }
+}

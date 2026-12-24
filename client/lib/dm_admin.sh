@@ -19,7 +19,7 @@ dm_copy() {
 # the device detects its own type. --lan (Wake-on-LAN group) and --watch-hub (Linux
 # machine that alerts if the hub dies) are optional and validated here, before the hub.
 dm_add() {
-  local name="" lan="" watch=0 out join args
+  local name="" lan="" watch=0 out join
   while (($#)); do
     case $1 in
       --lan)
@@ -39,14 +39,7 @@ dm_add() {
     printf 'Name for the new device (e.g. tablet, lap, pc2): ' >&2
     read -r name
   fi
-  [[ $name =~ ^[a-z][a-z0-9-]{0,15}$ && $name != hub* && $name != *-b ]] ||
-    dm_die "invalid name '$name': lowercase letters, digits and '-', starting with a letter, max 16 (e.g. tablet, pc-2)"
-  [[ -z $lan || $lan =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] ||
-    dm_die "invalid --lan '$lan': one word, lowercase letters, digits and '-' (e.g. home, office)"
-  args=(invite "$name")
-  [[ -n $lan ]] && args+=(--lan "$lan")
-  ((watch)) && args+=(--watch-hub)
-  out=$(ssh -n -o ConnectTimeout=6 hub-admin "${args[@]}") || dm_die "the hub refused the invite (see the message above)"
+  out=$(dm_add_request "$name" "$lan" "$watch")
   join=$(sed -n 's/^JOIN: //p' <<<"$out")
   [[ -n $join ]] || dm_die "unexpected answer from the hub"
   printf '\n%s\n\n' "$(grep -v '^JOIN: ' <<<"$out" | sed '/^$/d')" >&2
@@ -60,11 +53,30 @@ dm_add() {
   fi
 }
 
+# dm_add_request NAME LAN WATCH(0|1) — validate, ask the hub for the invite, print its answer.
+dm_add_request() {
+  local name=$1 lan=$2 watch=$3 args
+  [[ $name =~ ^[a-z][a-z0-9-]{0,15}$ && $name != hub* && $name != *-b ]] ||
+    dm_die "invalid name '$name': lowercase letters, digits and '-', starting with a letter, max 16 (e.g. tablet, pc-2)"
+  [[ -z $lan || $lan =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] ||
+    dm_die "invalid --lan '$lan': one word, lowercase letters, digits and '-' (e.g. home, office)"
+  args=(invite "$name")
+  [[ -n $lan ]] && args+=(--lan "$lan")
+  ((watch)) && args+=(--watch-hub)
+  ssh -n -o ConnectTimeout=6 hub-admin "${args[@]}" || dm_die "the hub refused the invite (see the message above)"
+}
+
 dm_rm() {
   local name
   name=$(dm_hosts | awk -F'\t' '{print $1 "\t" $2}' | dm_pick "remove device" --delimiter=$'\t') || return 0
   name=${name%%$'\t'*}
   dm_confirm "$name" || dm_die "not confirmed"
+  dm_rm_device "$name"
+}
+
+# dm_rm_device NAME — revoke NAME's key (approvers), drop its Herdr keys, remove it from the hub.
+dm_rm_device() {
+  local name=$1
   dm_trust_revoke "$name"
   # Before the hub forgets it: the machines that are online drop its Herdr app key too. The
   # key only ever worked from the device's mesh address, which the hub stops routing below.
@@ -147,12 +159,24 @@ dm_auto_update() {
   DM_UPDATED=1 exec "$BASH" "$DM_SELF" "$@"
 }
 
+# dm_mesh_fw — on | off: whether the firewall of this machine's mesh interface is in place, as
+# devmesh-node-fw left it written. Anything else, a missing file included, counts as off.
+dm_mesh_fw() {
+  if [[ $(head -n1 "${DM_RUN:-/run/devmesh}/mesh-fw" 2>/dev/null) == on ]]; then printf 'on\n'; else printf 'off\n'; fi
+}
+
 # dm mesh: what other devices can reach on this machine through the mesh. Changing it needs
 # root, so the exact sudo command is printed instead of asking for a password here.
 dm_mesh() {
   [[ $(dm_platform) == linux ]] || dm_die "the mesh firewall exists on Linux machines only (macOS and Termux have none)"
   local entry
-  printf 'Open on the mesh (every other port is blocked):\n'
+  if [[ $(dm_mesh_fw) == on ]]; then
+    printf 'Open on the mesh (every other port is blocked):\n'
+  else
+    printf '\033[31mThe mesh firewall is NOT active: every port of this machine is reachable from the mesh.\033[0m\n'
+    printf 'Install iptables, then:  sudo systemctl restart wg-quick@%s   (or: dm update)\n\n' "${DM_WG_IFACE:-devmesh}"
+    printf 'Meant to be open on the mesh:\n'
+  fi
   printf '  ssh      tcp/22\n  mosh     udp/60000-61000\n  ping\n'
   # shellcheck disable=SC2086 # the list is space-separated
   for entry in ${DM_MESH_OPEN:-}; do
@@ -191,11 +215,15 @@ dm go [machine] [name]  plain terminal (tmux, default "main"); fallback when Her
                         reachable. Path A, falls back to B
 dm send [file]          send a file to a machine (~/devmesh-inbox or a project)
 dm fetch                bring a file from a machine's inbox/outbox
+dm share <file>...      pick the machine in the panel (on Android: Share > Termux does this)
 dm port [stop]          preview a machine's dev server here (http://localhost:<port>)
 dm mesh                 what this machine exposes on the mesh (Linux) + how to open a port
-dm door open [30m|2h] | close | status
+dm door open [30m|2h] [--only <machine>] | close | status
                         phone/tablet: let your machines in for a while (ssh <device>-door
                         from a machine); on a machine: which doors are open
+dm knock <phone> [20m] [why]
+                        machine: ask to be let into a phone; its owner answers there with
+                        one tap and the door opens for this machine only
 
 Herdr mobile app
 dm herdr allow <device> <ssh-public-key>
@@ -208,9 +236,17 @@ dm add <name>           one join line for any device (copied + QR); [--lan home]
 dm devices | rm         list / revoke devices (via the hub); rm also revokes Herdr keys
 dm approve [name]       list / approve devices waiting for approval (approver devices only)
 dm trust init|pin|status  signed keys: sign existing devices (owner) | trust the approvers | show
+dm trust rekey          owner: sign with a key of its own, protected by a passphrase
+dm peers [on|off]       may the other machines log in to this one (off: only phones/tablets)
 dm refresh | update     pull device list and ssh config | update this client
 dm repoint <ip|host>    follow the hub to a new address (after "make restore"); checks its host key
 dm notify on|off|status push to the phone when Claude needs you on this machine (opt-in)
+
+Web panel
+dm ui                   the mesh in a browser tab, at http://devmesh.localhost:7373 (this
+                        device only). It is kept running; "dm ui" opens it signed in
+dm ui link | status | stop
+                        a one-time sign-in link | is it running | stop it
 
 Networks that block UDP: dm falls back to the reverse tunnel (path B) automatically.
 EOF

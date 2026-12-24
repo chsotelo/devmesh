@@ -1,0 +1,17 @@
+{{define "content"}}
+<header class="page-head">
+  <div>
+    <h1 class="page-head__title">{{.T "fleet.title"}}</h1>
+    <p class="page-head__lead">{{.T "fleet.lead"}}</p>
+  </div>
+  <a class="btn" href="/send"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>{{.T "send.action"}}</a>
+</header>
+<div data-partial="/partials/fleet" data-every="5">
+  {{template "fragment-fleet" .}}
+</div>
+{{end}}
+
+{{define "dialogs"}}
+  {{template "dialog-suspend" .}}
+  {{template "dialog-power-off" .}}
+{{end}}

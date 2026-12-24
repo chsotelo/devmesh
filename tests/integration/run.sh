@@ -131,7 +131,8 @@ enroll() {
 
 # ---------------------------------------------------------------------------------
 say "containers"
-docker network create "$NET" >/dev/null
+# IT_SUBNET (optional, e.g. 10.99.37.0/24): for a Docker whose default address pools are used up.
+docker network create ${IT_SUBNET:+--subnet "$IT_SUBNET"} "$NET" >/dev/null
 start_host dm-hub devmesh-it:20.04 "$HUB_HOST"
 start_host dm-lap devmesh-it:24.04
 start_host dm-pc2 devmesh-it:22.04
@@ -206,6 +207,9 @@ check "pc2 -> lap over path A (WireGuard)" bash -c "[ \"\$(docker exec -u dev dm
 x dm-pc2 systemctl stop wg-quick@devmesh || true
 check "pc2 -> lap over path B (reverse tunnel, WireGuard down)" bash -c "[ \"\$(docker exec -u dev dm-pc2 bash -lc 'ssh -o BatchMode=yes lap-b hostname')\" = lap ]"
 x dm-pc2 systemctl start wg-quick@devmesh || true
+# The system may give WireGuard a port of mosh's range (60000-60999), which is filtered outside the mesh.
+x dm-pc2 wg set devmesh listen-port 60500
+eventually 30 "pc2 -> hub with WireGuard on a port of the mosh range" x dm-pc2 ping -c1 -W2 10.73.0.1
 LAP_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" dm-lap)
 check_not "lap sshd is not reachable on its LAN address" x dm-hub nc -z -w3 "$LAP_IP" 22
 check "ssh.socket disabled on 24.04, sshd bound to devmesh IP" bash -c "docker exec dm-lap ss -Hltn | grep -q '10.73.0.2:22'"
@@ -288,6 +292,29 @@ docker cp "$REPO/client" dm-lap:/tmp/dist-client
 check "dm update's installer adds the hooks and applies the firewall" x dm-lap env DM_DIST_DIR=/tmp/dist-client \
   DM_VERSION="$(cat "$REPO/VERSION")" bash -c 'source "$DM_DIST_DIR/lib/bootstrap_linux.sh" && linux_install_client'
 check_not "older machine: lap:8000 is blocked after the update" lap_curl dm-pc2
+# The web panel travels in the same bundle when it was built (make ui-dist).
+if compgen -G "$REPO/client/libexec/dm-ui-*" >/dev/null; then
+  check "the installer keeps the panel binary of this platform, and it runs" bash -c \
+    "[ \"\$(docker exec dm-lap /usr/local/share/devmesh/libexec/dm-ui version)\" = \"$(cat "$REPO/VERSION")\" ]"
+  check "dm ui finds the installed panel" bash -c \
+    "[ \"\$(docker exec -u dev dm-lap bash -lc 'dm ui version')\" = \"$(cat "$REPO/VERSION")\" ]"
+  check "the panel's user service is enabled for every user" x dm-lap test -L /etc/systemd/user/default.target.wants/devmesh-ui.service
+  eventually 30 "the installer left the panel running for the device's user, on loopback" \
+    x dm-lap curl -fsS -o /dev/null http://127.0.0.1:7373/signin
+  check "the panel answers by its friendly name and to nothing else" bash -c \
+    "docker exec dm-lap curl -fsS -o /dev/null -H 'Host: devmesh.localhost:7373' http://127.0.0.1:7373/signin &&
+     ! docker exec dm-lap curl -fsS -o /dev/null -H 'Host: evil.example' http://127.0.0.1:7373/signin"
+  check_not "the panel is not reachable from the mesh" x dm-pc2 curl -fsS -m 4 -o /dev/null http://10.73.0.2:7373/signin
+  check "dm ui link hands out a sign-in link for the running panel" bash -c \
+    "docker exec -u dev dm-lap bash -lc 'dm ui link' | grep -q ':7373/auth?t='"
+  check "the panel knows which version the hub offers, and leaves updating a Linux machine to its timer" bash -c \
+    "docker exec -u dev dm-lap bash -lc 'dm _ui update-check' | grep -Eq \"^update	[0-9.]+	$(cat "$REPO/VERSION")	[01]	system\$\""
+  check "dm share stages a file and hands out a link to the send page" bash -c \
+    "docker exec -u dev dm-lap bash -lc 'echo hi >/tmp/it-share.txt && dm share --no-open /tmp/it-share.txt' | grep -Eq ':7373/auth\?t=.*next=%2Fsend%3Fid%3D[0-9a-f]{16}\$'"
+fi
+check "the hub takes knocks only for phones, and has none waiting" bash -c \
+  "docker exec -u dev dm-lap bash -lc 'dm knock pc2 5m test --no-wait' 2>&1 | grep -q 'no phone or tablet' &&
+   [ \"\$(docker exec -u dev dm-lap ssh -n -o BatchMode=yes hub-admin knock-state pc2)\" = none ]"
 check "older machine: hooks present once" bash -c \
   "[ \"\$(docker exec dm-lap grep -c 'devmesh-node-fw' /etc/wireguard/devmesh.conf)\" = 2 ]"
 x dm-lap pkill -f 'http.server 8000' || true

@@ -14,15 +14,19 @@ BS_RUN=${BS_RUN:-/run/devmesh}
 
 linux_pkg_install() {
   bs_log "installing packages"
+  # The mesh firewall needs iptables. Asked for only when missing: some systems have it under
+  # another package name (iptables-nft) that conflicts with this one.
+  local ipt=()
+  command -v iptables >/dev/null || ipt=(iptables)
   if command -v apt-get >/dev/null; then
     DEBIAN_FRONTEND=noninteractive apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wireguard-tools openssh-server mosh tmux fzf python3 iproute2 curl
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wireguard-tools openssh-server mosh tmux fzf python3 iproute2 curl "${ipt[@]}"
   elif command -v dnf >/dev/null; then
-    dnf install -y -q --setopt=install_weak_deps=False wireguard-tools openssh-server mosh tmux fzf python3 iproute curl
+    dnf install -y -q --setopt=install_weak_deps=False wireguard-tools openssh-server mosh tmux fzf python3 iproute curl "${ipt[@]}"
   elif command -v pacman >/dev/null; then
-    pacman -Sy --needed --noconfirm wireguard-tools openssh mosh tmux fzf python iproute2 curl
+    pacman -Sy --needed --noconfirm wireguard-tools openssh mosh tmux fzf python iproute2 curl "${ipt[@]}"
   elif command -v zypper >/dev/null; then
-    zypper -n install wireguard-tools openssh mosh tmux fzf python3 iproute2 curl
+    zypper -n install wireguard-tools openssh mosh tmux fzf python3 iproute2 curl "${ipt[@]}"
   else
     bs_die "unsupported package manager (need apt, dnf, pacman or zypper)"
   fi
@@ -68,12 +72,34 @@ linux_install_client() {
   rm -rf "$BS_PREFIX/share/devmesh/lib" "$BS_PREFIX/share/devmesh/tmux" "$BS_PREFIX/share/devmesh/shell"
   bs_remove_legacy "$BS_PREFIX/share/devmesh"
   cp -R "$DM_DIST_DIR/lib" "$DM_DIST_DIR/tmux" "$DM_DIST_DIR/shell" "$BS_PREFIX/share/devmesh/"
+  bs_install_ui "$BS_PREFIX/share/devmesh"
   printf '%s\n' "$DM_VERSION" >"$BS_PREFIX/share/devmesh/VERSION"
   chmod -R u=rwX,go=rX "$BS_PREFIX/share/devmesh"
   install -d "$BS_SYSTEMD/system" "$BS_SYSTEMD/user"
   install -m 0644 "$DM_DIST_DIR"/systemd/* "$BS_SYSTEMD/system/"
   install -m 0644 "$DM_DIST_DIR"/systemd-user/* "$BS_SYSTEMD/user/"
   linux_mesh_firewall
+  linux_ui_service
+}
+
+# The web panel (dm ui) stays running as a service of each user who is a devmesh device here.
+# It is enabled for every user (the unit itself checks for the panel and for the user's devmesh
+# key) and restarted now for the users that have a session or linger, so an update runs the new
+# panel at once. Never fatal: the client works without the panel.
+linux_ui_service() {
+  local dir uid user home
+  [[ $(id -u) == 0 ]] || return 0
+  systemctl --global enable devmesh-ui.service >/dev/null 2>&1 || true
+  for dir in "${BS_RUN_USER:-/run/user}"/*; do
+    uid=${dir##*/}
+    [[ $uid =~ ^[0-9]+$ && $uid != 0 ]] || continue
+    user=$(id -nu "$uid" 2>/dev/null) || continue
+    home=$(getent passwd "$user" | cut -d: -f6)
+    [[ -n $home && -r $home/.ssh/id_devmesh.pub ]] || continue
+    sudo -u "$user" XDG_RUNTIME_DIR="$dir" systemctl --user daemon-reload >/dev/null 2>&1 || true
+    # restart: a missing panel makes the unit's own condition fail, which only stops it.
+    sudo -u "$user" XDG_RUNTIME_DIR="$dir" systemctl --user restart devmesh-ui.service >/dev/null 2>&1 || true
+  done
 }
 
 # Unattended updates (devmesh-node update): installs only bundles an approver signed.

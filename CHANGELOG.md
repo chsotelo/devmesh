@@ -7,6 +7,199 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-23
+
+### Fixed
+
+- **A Linux machine could stay out of the mesh after a boot or a WireGuard restart.** When the
+  system gave WireGuard a port from 60000 to 60999 (about 1 start in 30), the machine's own
+  firewall took the hub's answers for mosh traffic from outside and dropped them.
+- A machine could take a very long key list with an invalid line as valid (open mode), when
+  the check stopped at that line before reading the rest.
+- Updating a Linux machine printed a tar warning for every file of a bundle made on a Mac.
+- The error for a connection opened with an old key says how to close it.
+
+## [0.17.0] - 2026-12-23
+
+### Security
+
+- **The owner signs with a key of its own (`dm trust rekey`).** Approvals and client bundles were
+  signed with the same passphrase-less key the owner logs in with, so a shell on that device was
+  enough to copy it and approve anything. `rekey` makes a signing key protected by a passphrase,
+  signs everything again with it, replaces the login key and revokes the old one. Run it once on
+  the owner device; `dm trust status` warns until then. Approving and removing then ask for the
+  passphrase, in a terminal.
+- **`dm peers off`** keeps the other machines of the mesh from logging in to this one; phones and
+  tablets still can. A compromised machine could log in to every other one.
+- Removing a machine revokes its host key too. Its old host signature could be used, by a
+  compromised hub, under a name that was given again. A removed device needs new keys to come
+  back: the hub refuses the revoked ones without spending the code.
+- A connection to the hub's admin channel is tied to the key that opened it. One left open by a
+  removed device acted as the next device given the same name.
+- The hub filters what reaches Macs, phones and tablets (ping, 22, 8022 and `HUB_DEVICE_PORTS`),
+  and cuts off devices waiting for approval. **A service of a Mac that others reach directly
+  through the mesh needs its port in `HUB_DEVICE_PORTS`** (or `dm port`).
+- The join installs iptables where it is missing, and `dm mesh` and the panel say when the mesh
+  firewall is not active. Before, they said every other port was blocked.
+- A hub without Docker no longer forwards mesh traffic to its other networks.
+- Releases are built with a supported Go, and the workflows pin every action to a commit.
+
+### Fixed
+
+- `dm rm` stopped without a word on an approver that had never approved a device itself.
+
+### Upgrading
+
+- A device with a connection to the hub open while the hub is updated gets "this connection's key
+  is no longer the one of…" until it closes (two minutes idle), or `ssh -O exit hub-admin`.
+
+## [0.16.3] - 2026-12-09
+
+### Security
+
+- **A stolen cookie no longer opens the panel.** Browsers send a cookie to every port of a
+  host, so a program listening on another loopback port (another app on a phone, another user
+  of a computer) could get the browser to hand over the panel's session cookie, read the
+  session's token from any page and then act as the user: forward a machine's ports to itself,
+  wake or remove machines, send files, invite and approve devices. A session is now the cookie
+  and a key that the browser keeps for the panel's exact address (port included) and that is
+  never written into a page; fragments and changes need both. **Every browser signs in again
+  once** (`dm ui`) after updating.
+- `dm door open --only` without a valid machine name now refuses to open the door. Before, an
+  empty or missing name opened it to every approved machine.
+- What Android's share sheet hands to Termux is never read as an option (`dm share --`), and
+  shared text is never read as a file name (`--text`): a text naming a file on the phone, such
+  as its private key, travelled as that file.
+- The panel refuses to start when another program holds its IPv6 loopback address, where the
+  friendly name may lead first; before, it started on IPv4 alone.
+- The join line from the hub is passed to `qrencode` after `--`.
+
+## [0.16.2] - 2026-12-09
+
+### Fixed
+
+- Send → "Continue" answered "forbidden". The panel's pages ask browsers not to reveal where a
+  request comes from, so the browser posted the form with `Origin: null`, and the upload was
+  refused as if it came from elsewhere. The browser's own statement that the form is the
+  panel's, plus the session's token, is what is checked now.
+
+## [0.16.1] - 2026-12-09
+
+### Added
+
+- Settings → Version: a "Check now" button that asks the hub at once, an "Update to X" button
+  whenever a newer version is there, and a switch to turn automatic updates on or off for the
+  device (its choice is kept by the panel; signed mode is still required for them).
+
+## [0.16.0] - 2026-12-09
+
+### Added
+
+- **Knocking on a door (`dm knock`).** A phone's door used to be opened ahead of time, by
+  guessing that a machine would need it. Now the machine asks: `dm knock tablet 20m need the
+  screenshots` (or the Knock button of the panel). The device shows who asks, for how long and
+  why; one tap lets that machine in, and only that machine, for that time. The command waits
+  for the answer, so an agent can knock and go on when it is let in. The request is signed with
+  the machine's own key and checked on the device against the approver-signed bundle before
+  anything is shown; the hub only carries it and pushes a notification that opens the panel.
+- `dm door open [time] --only <machine>` opens a door for one machine instead of all of them,
+  and the panel says who an open door lets in.
+- **Sending files from the panel.** A Send page: pick files, then tap the machine; they land in
+  its `~/devmesh-inbox`. On Android the installed panel is a share target, and `Share > Termux`
+  does the same (`dm share <file>`): what you share from any app arrives on that page ready to
+  send. Links and text shared that way travel as a small text file.
+- **Phones and Macs update by themselves again.** The panel, which is always running, asks the
+  hub every 30 minutes and installs a newer client when the device is in signed mode (the
+  bundle is verified against its approvers first). Settings shows the version, what the hub
+  offers, and an "Update now" button where the update is not automatic. A page left open
+  reloads itself when the panel under it was updated.
+
+### Changed
+
+- **The panel answers in milliseconds.** Every page is drawn from the last answer the panel
+  got from `dm` and that answer is refreshed in the background, instead of each page waiting
+  for commands that take a second or more on a phone. What an action changes is shown at once.
+  Stylesheets and scripts are served under a fingerprinted address the browser keeps for good,
+  instead of being re-checked on every page.
+- On a tablet held upright the device cards use two columns.
+
+### Fixed
+
+- Since 0.13 nothing updated a Mac or a phone automatically (the update ran when the old
+  workspace opened, and that went away with it); the documentation still said it did.
+
+## [0.15.4] - 2026-12-09
+
+### Fixed
+
+- The panel installed as an app on a phone or tablet answered "forbidden". A page was served
+  to a visit started outside the panel only when the browser described it in one exact way,
+  and an installed app does not. A page is now refused only when another site loads it into
+  a frame, a script or an image.
+
+### Added
+
+- Every request the panel refuses is written to `panel.log` (in its state directory) with
+  what the browser said about it, so the reason for a refusal can be read instead of guessed.
+
+## [0.15.3] - 2026-12-09
+
+### Fixed
+
+- On Android the panel opened but showed "devmesh did not say why" and no devices: it could not
+  run `dm` at all. `dm` starts with `#!/usr/bin/env bash`, a path Android does not have; Termux
+  makes that work only for programs that load its library, and the panel is a static binary.
+  The panel now runs `bash dm ...` everywhere, and a client that cannot be run is reported as
+  such, with the system's reason.
+
+## [0.15.2] - 2026-12-09
+
+### Fixed
+
+- `dm ui` on a phone or tablet opened the sign-in page instead of the panel. The link reaches
+  the browser from another app (Termux), browsers treat that visit as started by another site,
+  and the session cookie (`SameSite=Strict`, set half way through a redirect) was not sent
+  with it. Signing in now ends on a page of its own that goes on to the panel, and the cookie
+  is `SameSite=Lax`, so a visit that starts outside the panel is signed in too.
+
+## [0.15.1] - 2026-12-09
+
+### Changed
+
+- The web panel is always running, at `http://devmesh.localhost:7373`. Installing or updating
+  the client sets it up as a service of the user: a systemd user unit on Linux
+  (`devmesh-ui.service`), a launchd agent on macOS (`net.devmesh.ui`); on Android, where Termux
+  has no services, it starts with the first Termux shell and, with Termux:Boot, with the phone.
+- `dm ui` no longer holds the terminal: it starts the panel in the background if needed and
+  opens the browser already signed in. `dm ui serve` is the foreground form; `dm ui status`,
+  `start` and `stop` are new.
+- `devmesh.localhost` is answered next to `127.0.0.1` and `localhost` (names under `localhost`
+  mean this device and need no configuration), and the panel also listens on `::1`.
+- A browser stays signed in for up to a year (90 days without use) instead of 30 days (7).
+  A panel running as a service prints no sign-in link.
+
+## [0.15.0] - 2026-12-09
+
+### Added
+
+- `dm ui`: the mesh in a browser tab. Fleet (which machines are on, wake, suspend, power off),
+  doors into phones, ports, devices (add, approve, remove, trust) and settings, in English and
+  Spanish, light and dark, for phones and desktops; it can be installed as an app from the
+  browser. It is a Go server (`ui/`, standard library only) that listens on `127.0.0.1` only,
+  opens with a one-time link (`dm ui link` prints a new one), and does what `dm` does, as you.
+  `dm ui --demo machine|phone` shows it with made-up devices. See `ui/README.md` and "The web
+  panel" in `docs/SECURITY-MODEL.md`.
+- `dm _ui <verb>`: the non-interactive interface the panel is built on (rows of tab-separated
+  fields, validated arguments, no key ever printed).
+- The client bundle can carry the panel for linux-amd64, linux-arm64, darwin-arm64,
+  darwin-amd64 and android-arm64 (`make ui-dist`); each device installs the one that fits it.
+  `make hub` builds them when Go is installed and ships the shell client alone when it is not.
+
+### Changed
+
+- `dm port`, `dm add` and `dm rm` share their non-interactive part with the panel
+  (`dm_port_start`, `dm_add_request`, `dm_rm_device`). What they do and print is the same.
+
 ## [0.14.0] - 2026-11-14
 
 ### Added

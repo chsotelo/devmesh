@@ -1,0 +1,39 @@
+/* The send page: what is about to go, and one large button per machine. */
+.send-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.send-target {
+  justify-content: flex-start;
+  gap: var(--space-3);
+  min-height: 64px;
+  border-color: color-mix(in srgb, var(--device) 45%, var(--border));
+}
+
+.send-target .icon {
+  color: var(--device-ink);
+}
+
+.send-target__name {
+  flex: 1;
+  text-align: start;
+  font-weight: 650;
+}
+
+.send-target[data-state="off"] {
+  opacity: 0.6;
+}
+
+.input--file {
+  padding: var(--space-3);
+  height: auto;
+}
+
+.notice--success {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}

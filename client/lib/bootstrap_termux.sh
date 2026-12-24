@@ -38,11 +38,53 @@ termux_install_client() {
   bs_remove_legacy "$share"
   install -d "$share" "$TX_PREFIX/bin"
   cp -R "$DM_DIST_DIR/lib" "$DM_DIST_DIR/shell" "$DM_DIST_DIR/tmux" "$share/"
+  bs_install_ui "$share"
   install -m 0755 "$DM_DIST_DIR/bin/dm" "$TX_PREFIX/bin/dm"
   printf '%s\n' "$DM_VERSION" >"$share/VERSION"
   bs_ensure_line "$HOME/.bashrc" "[ -r $share/shell/devmesh.sh ] && . $share/shell/devmesh.sh"
   termux_extra_keys
   termux_sweep_wg_conf
+  termux_ui_start
+}
+
+# Android has no service manager for Termux, so the web panel (dm ui) is started from the two
+# places that exist: every new Termux shell (shell/devmesh.sh) and, where the Termux:Boot app is
+# installed, the device's boot. After an install or update the running panel is replaced now.
+# Android's share sheet: "Share > Termux" hands a file to ~/bin/termux-file-editor, and a link
+# or a text to ~/bin/termux-url-opener. devmesh puts its own there, so that what is shared opens
+# the panel ready to be sent to a machine (dm share). A script the user wrote is never touched.
+# Any app can share, so what arrives is never an option ("--"), and a text is only ever text
+# (--text): one that happens to name a file on this device does not put that file in the outbox.
+termux_share_hooks() {
+  local f how mark='# Written by devmesh (dm share). Delete this file to turn it off.'
+  for f in termux-file-editor termux-url-opener; do
+    how="--"
+    [[ $f == termux-url-opener ]] && how="--text --"
+    f="$HOME/bin/$f"
+    if [[ -e $f ]] && ! grep -qF '# Written by devmesh (dm share)' "$f" 2>/dev/null; then continue; fi
+    if [[ ! -x $TX_PREFIX/share/devmesh/libexec/dm-ui ]]; then
+      rm -f "$f"
+      continue
+    fi
+    install -d "$HOME/bin"
+    printf '#!%s/bin/sh\n%s\nexec %s/bin/dm share %s "$@"\n' "$TX_PREFIX" "$mark" "$TX_PREFIX" "$how" >"$f"
+    chmod 0700 "$f"
+  done
+}
+
+termux_ui_start() {
+  local boot="$HOME/.termux/boot"
+  termux_share_hooks
+  [[ -x $TX_PREFIX/share/devmesh/libexec/dm-ui ]] || {
+    rm -f "$boot/devmesh-ui"
+    return 0
+  }
+  install -d "$boot"
+  printf '#!%s/bin/sh\n# Written by devmesh: the web panel starts with the device (Termux:Boot).\nexec %s/bin/dm ui start\n' \
+    "$TX_PREFIX" "$TX_PREFIX" >"$boot/devmesh-ui"
+  chmod 0700 "$boot/devmesh-ui"
+  "$TX_PREFIX/bin/dm" ui stop >/dev/null 2>&1 || true
+  "$TX_PREFIX/bin/dm" ui start >/dev/null 2>&1 || true
 }
 
 # A join that Android killed during the WireGuard import (SIGKILL skips the EXIT trap) leaves

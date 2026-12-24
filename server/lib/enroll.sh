@@ -72,6 +72,12 @@ enroll_check_required() {
 
 enroll_check_unique() {
   local ssh_keys
+  # A device that was removed comes back with new keys: every device drops the revoked ones for
+  # good, so approving them again would do nothing. The code stays valid for the second try.
+  ! key_is_revoked "$E_CLIENT" ||
+    die "this device's client key was revoked: delete ~/.ssh/id_devmesh and ~/.ssh/id_devmesh.pub there and paste the line again"
+  [[ $E_HOST == - ]] || ! key_is_revoked "$E_HOST" ||
+    die "this machine's SSH host key was revoked: make a new one (Linux: sudo rm /etc/ssh/ssh_host_ed25519_key* && sudo ssh-keygen -A; Mac: rm ~/.config/devmesh/ssh_host_ed25519_key*) and paste the line again"
   reg_column wg_pub | in_list "$E_WG" && die "wg key already registered"
   ssh_keys=$(reg_column client_pub && reg_column tunnel_pub)
   in_list "$E_CLIENT" <<<"$ssh_keys" && die "client key already registered"

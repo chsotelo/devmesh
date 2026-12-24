@@ -30,6 +30,67 @@ tr_sign() {
   printf '%s\n' "$2" | ssh-keygen -Y sign -f "$1" -n "$TR_NS" 2>/dev/null | base64 | tr -d '\n'
 }
 
+# --- the signing key -------------------------------------------------------------------------
+# An approver signs with ~/.ssh/id_devmesh_sign, a key of its own that logs in nowhere and is
+# protected by a passphrase ("dm trust rekey" makes it). Until then it signs with its login key.
+tr_sign_key_path() { printf '%s\n' "${DM_SIGN_KEY:-$HOME/.ssh/id_devmesh_sign}"; }
+tr_sign_key_file() {
+  if [[ -r $(tr_sign_key_path).pub ]]; then tr_sign_key_path; else printf '%s\n' "${DM_ID_KEY:-$HOME/.ssh/id_devmesh}"; fi
+}
+
+# tr_key_locked KEYFILE — the private key asks for a passphrase.
+tr_key_locked() { ! ssh-keygen -y -P '' -f "$1" >/dev/null 2>&1; }
+
+# tr_sign_unlock KEYFILE — asks for the passphrase once and keeps the key in a private ssh-agent
+# for this command only (ssh-keygen -Y sign takes it from there). Nothing to do without one.
+tr_sign_unlock() {
+  local key=$1 out
+  tr_key_locked "$key" || return 0
+  if [[ -z ${SSH_ASKPASS_REQUIRE:-} ]] && ! (: </dev/tty) 2>/dev/null; then
+    printf 'the signing key needs its passphrase: run this in a terminal (dm approve, dm rm)\n' >&2
+    return 1
+  fi
+  if [[ -z ${TR_AGENT_PID:-} ]]; then
+    # Its own private directory: a socket path has room for ~100 characters, whatever HOME is.
+    TR_AGENT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/dm.XXXXXX") || return 1
+    out=$(ssh-agent -s -a "$TR_AGENT_DIR/s" 3>&-) || return 1
+    [[ $out =~ SSH_AUTH_SOCK=([^\;]+)\; ]] || return 1
+    export SSH_AUTH_SOCK=${BASH_REMATCH[1]}
+    [[ $out =~ SSH_AGENT_PID=([0-9]+)\; ]] || return 1
+    TR_AGENT_PID=${BASH_REMATCH[1]}
+    trap tr_sign_lock EXIT
+  fi
+  ssh-add -q -t 120 "$key" || {
+    printf 'could not unlock the signing key\n' >&2
+    return 1
+  }
+}
+
+tr_sign_lock() {
+  [[ -n ${TR_AGENT_PID:-} ]] || return 0
+  kill "$TR_AGENT_PID" 2>/dev/null || true
+  [[ -z ${TR_AGENT_DIR:-} ]] || rm -rf "$TR_AGENT_DIR"
+  unset TR_AGENT_PID TR_AGENT_DIR SSH_AUTH_SOCK
+}
+
+# tr_login_lines [NO_MACHINES] < verified lines (tr_process_bundle) — "<name> <type> <key>" of the
+# keys that may log in. An approver's signing key logs in only when it has no client key of its
+# own (approvers from before "dm trust rekey"). NO_MACHINES=1 leaves out the keys of machines.
+tr_login_lines() {
+  awk -v nom="${1:-0}" '
+    {kind[NR] = $1; name[NR] = $2; key[NR] = $3 " " $4}
+    $1 == "client" {own[$2] = 1}
+    $1 == "host" {machine[$2] = 1}
+    END {
+      for (i = 1; i <= NR; i++) {
+        if (kind[i] != "client" && !(kind[i] == "signer" && !(name[i] in own))) continue
+        if (nom == 1 && (name[i] in machine)) continue
+        line = name[i] " " key[i]
+        if (!seen[line]++) print line
+      }
+    }'
+}
+
 # tr_without_revoked ALLOWED REVOKED — the allowed_signers lines whose key is not in REVOKED.
 tr_without_revoked() {
   if [[ -s $2 ]]; then

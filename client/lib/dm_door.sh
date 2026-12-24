@@ -35,13 +35,12 @@ dm_door_authorized() {
   while read -r kind name key; do
     [[ $kind == host ]] && machines+=" $name "
   done <<<"$verified"
-  while read -r kind name key; do
-    [[ $kind == client || $kind == signer ]] || continue
+  while read -r name key; do
     [[ $machines == *" $name "* ]] || continue
     ip=$(awk -F'\t' -v n="$name" '$1 == n && $2 == "machine" {print $3; exit}' "$hosts")
     [[ $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || continue
     printf 'from="%s",restrict %s devmesh-door:%s\n' "$ip" "$key" "$name"
-  done <<<"$verified" | awk '!seen[$0]++'
+  done < <(tr_login_lines <<<"$verified")
 }
 
 dm_door_sftp() {
@@ -112,8 +111,66 @@ dm_door_tree() {
   for c in $(pgrep -P "$1" 2>/dev/null); do dm_door_tree "$c"; done
 }
 
+# dm_door_verified — the verified lines of the hub's signed bundle (tr_process_bundle), with
+# approver changes saved. Fails when the bundle cannot be fetched or does not verify.
+dm_door_verified() {
+  local tmp out rc=0
+  tmp=$(mktemp) || return 1
+  if ssh "${DM_SSH_PROBE[@]}" hub-admin bundle >"$tmp" 2>/dev/null </dev/null; then
+    out=$(tr_process_bundle "$(dm_allowed_signers)" "$tmp" 1) || rc=2
+  else
+    rc=1
+  fi
+  rm -f "$tmp"
+  ((rc == 0)) || return "$rc"
+  printf '%s\n' "$out"
+}
+
+# dm_door_timer UNTIL — (re)starts the closer for that moment. It compares the clock (not a
+# sleep, which stops while the device sleeps) and is detached from inherited fds.
+dm_door_timer() {
+  local until=$1 dir timer procs
+  dir=$(dm_door_dir)
+  if timer=$(dm_door_owned "$dir/timer.pid" dm-door-timer); then
+    procs=$(dm_door_tree "$timer")
+    # shellcheck disable=SC2086 # a list of pids
+    kill $procs 2>/dev/null || true
+  fi
+  printf '%s\n' "$until" >"$dir/until"
+  # shellcheck disable=SC2016 # expanded by the timer's own shell
+  nohup bash -c 'while (($(date +%s) < $1)); do sleep 15; done; exec "$2" door close' \
+    dm-door-timer "$until" "$DM_SELF" "$dir" </dev/null >/dev/null 2>&1 3>&- &
+  printf '%s\n' "$!" >"$dir/timer.pid"
+}
+
+# dm_door_guests — who the open door lets in: machine names, comma-separated.
+dm_door_guests() {
+  awk '{sub(/^devmesh-door:/, "", $NF); print $NF}' "$(dm_door_dir)/authorized_keys" 2>/dev/null | paste -sd, -
+}
+
+# dm_door_admit MACHINE SECONDS — lets one more machine into the door that is already open, and
+# keeps it open at least SECONDS more. Sessions already inside are not touched.
+dm_door_admit() {
+  local name=$1 secs=$2 dir verified line until now
+  dir=$(dm_door_dir)
+  verified=$(dm_door_verified) || dm_die "the signed bundle does not verify; nobody was let in"
+  line=$(dm_door_authorized "$verified" "$DM_CACHE/hosts.tsv" | awk -v n="devmesh-door:$name" '$NF == n')
+  [[ -n $line ]] || dm_die "$name is not an approved machine; it was not let in"
+  grep -qxF -- "$line" "$dir/authorized_keys" 2>/dev/null || (umask 077 && printf '%s\n' "$line" >>"$dir/authorized_keys")
+  now=$(date +%s)
+  until=$(cat "$dir/until" 2>/dev/null) || until=0
+  [[ $until =~ ^[0-9]+$ ]] || until=0
+  if ((now + secs > until)); then
+    until=$((now + secs))
+    ((until - now <= DM_DOOR_MAX)) || until=$((now + DM_DOOR_MAX))
+    dm_door_timer "$until"
+  fi
+  dm_info "$name let in ($(dm_door_guests))"
+}
+
+# dm_door_open [TIME] [MACHINE] — with MACHINE, the door lets in that machine and nobody else.
 dm_door_open() {
-  local dur=${1:-30m} secs dir hostkey sshd verified keys pid until
+  local dur=${1:-30m} only=${2:-} secs dir hostkey sshd verified keys pid until
   [[ $(dm_platform) == termux || -n ${DM_DOOR_ANY_PLATFORM:-} ]] ||
     dm_die "dm door open runs on a phone or tablet (Termux); from a machine use: ssh <device>-door"
   secs=$(dm_door_seconds "$dur") || dm_die "invalid time '$dur' (use 30m, 2h; from 1m to 8h)"
@@ -128,27 +185,22 @@ dm_door_open() {
   dir=$(dm_door_dir)
   install -d -m 0700 "$dir"
   dm_refresh >/dev/null || dm_die "cannot refresh the device list from the hub"
-  ssh "${DM_SSH_PROBE[@]}" hub-admin bundle >"$dir/bundle" || {
-    rm -f "$dir/bundle"
-    dm_die "cannot fetch the signed bundle"
-  }
-  verified=$(tr_process_bundle "$(dm_allowed_signers)" "$dir/bundle" 1) || {
-    rm -f "$dir/bundle"
+  verified=$(dm_door_verified) || {
+    [[ $? -eq 1 ]] && dm_die "cannot fetch the signed bundle"
     dm_die "the signed bundle does not verify; the door stays closed"
   }
-  rm -f "$dir/bundle"
   keys=$(dm_door_authorized "$verified" "$DM_CACHE/hosts.tsv")
+  if [[ -n $only ]]; then
+    [[ $only =~ ^[a-z][a-z0-9-]{0,15}$ ]] || dm_die "invalid machine name"
+    keys=$(awk -v n="devmesh-door:$only" '$NF == n' <<<"$keys")
+    [[ -n $keys ]] || dm_die "$only is not an approved machine; the door stays closed"
+  fi
   [[ -n $keys ]] || dm_die "no approved machine to let in; the door stays closed"
   (umask 077 && printf '%s\n' "$keys" >"$dir/authorized_keys")
   (umask 077 && dm_door_sshd_config "$dir" "$DM_IP" "$hostkey" >"$dir/sshd_config")
-  # The closer starts before the door: whatever happens next, it closes on time. It compares the
-  # clock (not a sleep, which stops while the device sleeps) and is detached from inherited fds.
+  # The closer starts before the door: whatever happens next, it closes on time.
   until=$(($(date +%s) + secs))
-  printf '%s\n' "$until" >"$dir/until"
-  # shellcheck disable=SC2016 # expanded by the timer's own shell
-  nohup bash -c 'while (($(date +%s) < $1)); do sleep 15; done; exec "$2" door close' \
-    dm-door-timer "$until" "$DM_SELF" "$dir" </dev/null >/dev/null 2>&1 3>&- &
-  printf '%s\n' "$!" >"$dir/timer.pid"
+  dm_door_timer "$until"
   trap 'dm_door_stop; exit 130' INT TERM HUP
   "$sshd" -f "$dir/sshd_config" -E "$dir/sshd.log" || {
     dm_door_stop
@@ -213,7 +265,7 @@ dm_door_status() {
     until=$(cat "$(dm_door_dir)/until" 2>/dev/null || printf 0)
     left=$(((until - $(date +%s)) / 60))
     ((left >= 0)) || left=0
-    printf 'open on %s:%s, closes in %s min\n' "$DM_IP" "$DM_DOOR_PORT" "$left"
+    printf 'open on %s:%s, closes in %s min (%s)\n' "$DM_IP" "$DM_DOOR_PORT" "$left" "$(dm_door_guests)"
   else
     printf 'closed\n'
   fi
@@ -263,13 +315,37 @@ EOF
   dm_ssh_include devmesh-door
 }
 
+# dm_door_open_args [TIME] [--only MACHINE] — "--only" restricts the door, so it must never widen
+# it by accident: without a valid machine name after it, nothing is opened.
+dm_door_open_args() {
+  local dur=30m only="" seen=0
+  while (($#)); do
+    case $1 in
+      --only)
+        seen=1
+        only=${2:-}
+        shift $(($# >= 2 ? 2 : 1))
+        ;;
+      *)
+        [[ $dur == 30m && $1 =~ ^[0-9] ]] || dm_die "usage: dm door open [30m|2h] [--only <machine>]"
+        dur=$1
+        shift
+        ;;
+    esac
+  done
+  if ((seen)) && [[ ! $only =~ ^[a-z][a-z0-9-]{0,15}$ ]]; then
+    dm_die "--only needs the name of an approved machine; the door stays closed"
+  fi
+  dm_door_open "$dur" "$only"
+}
+
 dm_door() {
   local sub=${1:-status}
   shift || true
   case $sub in
-    open) dm_door_open "$@" ;;
+    open) dm_door_open_args "$@" ;;
     close) dm_door_close ;;
     status | ls) dm_door_status ;;
-    *) dm_die "usage: dm door [open [30m|2h]|close|status]" ;;
+    *) dm_die "usage: dm door [open [30m|2h] [--only <machine>]|close|status]" ;;
   esac
 }

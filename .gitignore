@@ -7,3 +7,5 @@ PLAN-OSS.md
 dist/
 deploy.local.mk
 .claude/
+ui/bin/
+client/libexec/

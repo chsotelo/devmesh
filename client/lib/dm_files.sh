@@ -83,21 +83,29 @@ dm_port() {
     fi
     return 0
   fi
-  local host alias pick port lport
+  local host pick port lport
   host=$(dm_pick_machine "preview from") || return 0
   pick=$(dm_run "$host" dm _ports | dm_pick "port on $host") || return 0
   port=${pick%%$'\t'*}
   [[ $port =~ ^[0-9]+$ ]] || dm_die "invalid port"
-  alias=$(dm_path "$host") || dm_die "$host is unreachable"
+  lport=$(dm_port_start "$host" "$port") || dm_die "could not forward $host:$port"
+  printf 'http://localhost:%s  (%s:%s; stop with: dm port stop)\n' "$lport" "$host" "$port"
+  dm_open_url "http://localhost:$lport"
+}
+
+# dm_port_start HOST PORT — forward HOST's PORT to this device; prints the local port (the same
+# number, or +10000 when that one is taken here).
+dm_port_start() {
+  local host=$1 port=$2 alias lport
+  alias=$(dm_path "$host" </dev/null) || return 1
   for lport in "$port" $((port + 10000)); do
     ((lport < 65536)) || continue
     # Its own connection (not the shared master): the forward must outlive ControlPersist
     # and "dm port stop" must find it by its command line.
     if ssh -f -N -o ControlMaster=no -o ControlPath=none -o ExitOnForwardFailure=yes -o BatchMode=yes -L "127.0.0.1:$lport:127.0.0.1:$port" "$alias" 2>/dev/null; then
-      printf 'http://localhost:%s  (%s:%s via %s; stop with: dm port stop)\n' "$lport" "$host" "$port" "$alias"
-      dm_open_url "http://localhost:$lport"
+      printf '%s\n' "$lport"
       return 0
     fi
   done
-  dm_die "could not forward $host:$port"
+  return 1
 }

@@ -1,0 +1,19 @@
+{{/* Machines asking to be let into this device. Shown on every page of a phone or tablet. */}}
+{{define "fragment-knocks"}}
+{{range .Knocks}}
+<section class="card knock" aria-label="{{$.T "knock.title" .From}}">
+  <span class="knock__icon" aria-hidden="true"{{if .Colour}} data-colour="{{.Colour}}"{{end}}><svg class="icon"><use href="#i-door"/></svg></span>
+  <div class="knock__main">
+    <h2 class="knock__title">{{$.T "knock.title" .From}}</h2>
+    <p class="knock__text">{{if .Reason}}“{{.Reason}}” · {{end}}{{$.T "knock.asks" .Duration}}</p>
+    <p class="knock__note">{{$.T "knock.note" .From}}</p>
+  </div>
+  <div class="knock__actions">
+    <button class="btn btn--primary" type="button" data-action="/api/knock/answer" data-f-from="{{.From}}" data-b-accept="1">
+      <svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{$.T "knock.accept"}}
+    </button>
+    <button class="btn btn--ghost" type="button" data-action="/api/knock/answer" data-f-from="{{.From}}" data-b-accept="0">{{$.T "knock.decline"}}</button>
+  </div>
+</section>
+{{end}}
+{{end}}

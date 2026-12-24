@@ -27,10 +27,12 @@ dm_trust_my_pub() {
   awk '{print $1 " " $2}' "$f"
 }
 
-# Is this device one of its own approvers?
+# Is this device one of its own approvers? (Its signing key decides, see tr_sign_key_file.)
 dm_trust_is_approver() {
   local pub
-  pub=$(dm_trust_my_pub) || return 1
+  pub=$(tr_sign_key_file).pub
+  [[ -r $pub ]] || return 1
+  pub=$(awk '{print $1 " " $2}' "$pub")
   [[ -s $(dm_allowed_signers) ]] && awk '{print $3 " " $4}' "$(dm_allowed_signers)" | grep -xF -- "$pub" >/dev/null
 }
 
@@ -56,14 +58,16 @@ dm_trust_known_hosts() {
   ((rc == 0)) || return "$rc"
   printf '%s\n' "$line"
   while read -r kind name key; do
-    if [[ $kind == host ]]; then
-      printf '%s %s\n' "$name" "$key"
-      seen+="$name "
-    elif [[ $kind == client || $kind == signer ]] && awk -F'\t' -v n="$name" '$1 == n && $2 == "phone" {f = 1} END {exit !f}' "$hosts"; then
+    [[ $kind == host ]] || continue
+    printf '%s %s\n' "$name" "$key"
+    seen+="$name "
+  done <<<"$verified"
+  while read -r name key; do
+    if awk -F'\t' -v n="$name" '$1 == n && $2 == "phone" {f = 1} END {exit !f}' "$hosts"; then
       # A phone's door (dm door) presents its approver-signed client key as host key.
       printf 'devmesh-door-%s %s\n' "$name" "$key"
     fi
-  done <<<"$verified"
+  done < <(tr_login_lines <<<"$verified")
   while IFS=$'\t' read -r name kind _; do
     [[ $kind == machine && $seen != *" $name "* ]] && dm_info "warning: host key of $name is not approved (not in known_hosts; ask an approver: dm approve $name)"
   done <"$hosts"
@@ -163,7 +167,8 @@ dm_approved_log() {
 dm_approve_send() {
   local row=$1 as_signer=$2 name kind cpub hpub at origin need key payload="" s
   IFS=$'\t' read -r name kind cpub hpub at origin need <<<"$row"
-  key=$(dm_trust_key_file)
+  key=$(tr_sign_key_file)
+  tr_sign_unlock "$key" || dm_die "nothing signed: the signing key needs its passphrase. In a terminal: dm approve $name"
   if [[ $need == client* ]]; then
     s=$(tr_sign "$key" "$(tr_msg client "$name" "$cpub")") || s=""
     [[ -n $s ]] || dm_die "could not sign (is $key readable?)"
@@ -278,7 +283,7 @@ dm_trust_pin() {
       rm -rf "$work"
       dm_die "the hub names no owner"
     }
-    dm_ask_code "Type the last 16 characters of the OWNER device fingerprint (dm trust status, on the owner)" \
+    dm_ask_code "Type the last 16 characters of the OWNER device's signing key fingerprint (dm trust status, on the owner)" \
       "$(dm_fp_tail "$ownerkey")" || {
       rm -rf "$work"
       dm_die "does not match: nothing pinned"
@@ -371,6 +376,9 @@ dm_trust_status() {
   if f=$(dm_trust_key_file) && [[ -r $f.pub ]]; then
     printf 'this device, client key  %s\n' "$(tr_fingerprint "$(dm_trust_my_pub)")"
   fi
+  if dm_trust_is_approver; then
+    printf 'this device, signing key %s\n' "$(tr_fingerprint "$(awk '{print $1 " " $2}' "$(tr_sign_key_file).pub")")"
+  fi
   for f in /etc/ssh/ssh_host_ed25519_key.pub "$(dirname "$(dm_conf_file)")/ssh_host_ed25519_key.pub"; do
     [[ -r $f ]] && printf 'this device, host key    %s\n' "$(tr_fingerprint "$(awk '{print $1 " " $2}' "$f")")" && break
   done
@@ -379,7 +387,10 @@ dm_trust_status() {
     while IFS=$'\t' read -r name key; do
       printf '  %s  %s\n' "$name" "$(tr_fingerprint "$key")"
     done < <(awk '{print $1 "\t" $3 " " $4}' "$allowed")
-    if dm_trust_is_approver; then printf 'this device is an approver\n'; fi
+    if dm_trust_is_approver; then
+      printf 'this device is an approver\n'
+      [[ -r $(tr_sign_key_path).pub ]] || printf 'warning: it signs with its login key; give it a signing key of its own: dm trust rekey\n'
+    fi
   else
     printf 'approvers none on this device (dm trust pin)\n'
   fi
@@ -392,17 +403,30 @@ dm_trust_status() {
 # the new revocation epoch, so no device accepts an old approval of that key again or a bundle that
 # hides the revocation. The key never comes from the hub alone: an approver's key is read from the
 # LOCAL allowed_signers, a client's from the local approval log; without a local record the user
-# types the last 16 characters of the device's fingerprint. Not an approver: no-op.
+# types the last 16 characters of the device's fingerprint. Its host key, and its signing key when
+# it was an approver, are revoked in the same epoch: they come from the bundle this device just
+# verified, so an approver vouched for them under that name. Not an approver: no-op.
 dm_trust_revoke() {
-  local name=$1 allowed key hubkey mine sig esig log serial hash tmp
+  local name=$1 allowed key hubkey mine esig log serial hash tmp verified hostkey signkey k f signer payload="" s
   dm_trust_is_approver || return 0
   allowed=$(dm_allowed_signers)
   mine=$(dm_trust_my_pub)
   log=$(dm_approved_log)
-  hubkey=$(ssh -n -o ConnectTimeout=6 hub-admin bundle 2>/dev/null |
-    awk -v n="$name" '($1 == "client" || $1 == "signer") && $2 == n {print $3 " " $4; exit}')
-  key=$(awk -v n="$name" '$1 == n {print $3 " " $4; exit}' "$allowed")
-  [[ -n $key ]] || key=$(awk -F'\t' -v n="$name" '$1 == n {k = $2} END {print k}' "$log" 2>/dev/null)
+  tmp=$(mktemp)
+  ssh -n -o ConnectTimeout=6 hub-admin bundle >"$tmp" 2>/dev/null || true
+  verified=$(tr_process_bundle "$allowed" "$tmp" 0 2>/dev/null) || verified=""
+  hubkey=$(awk -v n="$name" '$2 != n {next} $1 == "client" {c = $3 " " $4} $1 == "signer" {s = $3 " " $4} END {print (c ? c : s)}' "$tmp")
+  rm -f "$tmp"
+  hostkey=$(awk -v n="$name" '$1 == "host" && $2 == n {print $3 " " $4; exit}' <<<"$verified")
+  signkey=$(awk -v n="$name" '$1 == n {print $3 " " $4; exit}' "$allowed")
+  # An approver from before "dm trust rekey" signs with its login key: one key, one revocation.
+  if [[ -z $signkey || $signkey == "$hubkey" ]]; then
+    key=$signkey
+    signkey=""
+  else
+    key=$(awk -v n="$name" '$1 == "client" && $2 == n {print $3 " " $4; exit}' <<<"$verified")
+  fi
+  [[ -n $key ]] || key=$(awk -F'\t' -v n="$name" '$1 == n {k = $2} END {print k}' "$log" 2>/dev/null) || true
   if [[ -z $key && -z $hubkey ]]; then
     if ssh -n -o ConnectTimeout=6 hub-admin pending 2>/dev/null | cut -f1 | grep -x "$name" >/dev/null; then
       dm_info "$name was never approved: no revocation needed"
@@ -423,22 +447,29 @@ dm_trust_revoke() {
   if awk -v k="$key" -v n="$name" '$3 " " $4 == k && $1 != n {f = 1} END {exit !f}' "$allowed"; then
     dm_die "that key is an approver under another name: refusing to revoke it as $name"
   fi
-  if awk -v k="$key" '$3 " " $4 == k {f = 1} END {exit !f}' "$allowed" && [[ $(grep -c . "$allowed") -le 1 ]]; then
+  if awk -v n="$name" '$1 == n {f = 1} END {exit !f}' "$allowed" && [[ $(awk '{print $1}' "$allowed" | sort -u | grep -c .) -le 1 ]]; then
     dm_die "refusing to revoke the last approver"
   fi
-  # New revocation set = locally verified revocations + this one; serial = highest seen + 1.
+  signer=$(tr_sign_key_file)
+  tr_sign_unlock "$signer" || dm_die "nothing revoked: the signing key needs its passphrase. In a terminal: dm rm"
+  # New revocation set = locally verified revocations + these; serial = highest seen + 1.
   tmp=$(mktemp)
   { cat "$(tr_revoked_file "$allowed")" 2>/dev/null || true; } | awk -v k="$key" '$2 " " $3 != k' >"$tmp"
-  printf '%s %s\n' "$name" "$key" >>"$tmp"
+  for f in revoke revoke-host revoke-signer; do
+    case $f in revoke) k=$key ;; revoke-host) k=$hostkey ;; *) k=$signkey ;; esac
+    [[ -n $k ]] || continue
+    s=$(tr_sign "$signer" "$(tr_msg revoke "$name" "$k")") || s=""
+    [[ -n $s ]] || dm_die "could not sign the revocation"
+    payload+="$f $s"$'\n'
+    printf '%s %s\n' "$name" "$k" >>"$tmp"
+  done
   hash=$(tr_rev_hash "$tmp")
   rm -f "$tmp"
   read -r serial _ <<<"$(tr_epoch_state "$allowed")"
   serial=$((serial + 1))
-  sig=$(tr_sign "$(dm_trust_key_file)" "$(tr_msg revoke "$name" "$key")") || sig=""
-  [[ -n $sig ]] || dm_die "could not sign the revocation"
-  esig=$(tr_sign "$(dm_trust_key_file)" "$(tr_msg epoch "$serial" "$hash")") || esig=""
+  esig=$(tr_sign "$signer" "$(tr_msg epoch "$serial" "$hash")") || esig=""
   [[ -n $esig ]] || dm_die "could not sign the epoch"
-  printf 'revoke %s\nepoch %s\n' "$sig" "$esig" | ssh -o ConnectTimeout=6 hub-admin revoke "$name" >/dev/null ||
+  printf '%sepoch %s\n' "$payload" "$esig" | ssh -o ConnectTimeout=6 hub-admin revoke "$name" >/dev/null ||
     dm_die "the hub refused the revocation of $name (out of date? run: dm refresh)"
   dm_info "revocation of $name signed (epoch $serial)"
 }
@@ -449,7 +480,8 @@ dm_trust() {
   case $sub in
     init) dm_trust_init "$@" ;;
     pin) dm_trust_pin "$@" ;;
+    rekey) dm_trust_rekey "$@" ;;
     status) dm_trust_status ;;
-    *) dm_die "usage: dm trust init | pin | status" ;;
+    *) dm_die "usage: dm trust init | pin | rekey | status" ;;
   esac
 }

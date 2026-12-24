@@ -1,0 +1,26 @@
+{{define "nav"}}
+<nav class="nav" aria-label="{{.T "nav.label"}}">
+  <a class="nav__brand" href="/">
+    <svg class="nav__logo" aria-hidden="true"><use href="#i-logo"/></svg>
+    <span class="nav__title">devmesh</span>
+  </a>
+  <ul class="nav__list">
+    <li><a class="nav__link" href="/" {{if eq .Active "fleet"}}aria-current="page"{{end}}>
+      <svg class="icon" aria-hidden="true"><use href="#i-fleet"/></svg><span>{{.T "nav.fleet"}}</span></a></li>
+    <li><a class="nav__link" href="/doors" {{if eq .Active "doors"}}aria-current="page"{{end}}>
+      <svg class="icon" aria-hidden="true"><use href="#i-door"/></svg><span>{{.T "nav.doors"}}</span></a></li>
+    <li><a class="nav__link" href="/ports" {{if eq .Active "ports"}}aria-current="page"{{end}}>
+      <svg class="icon" aria-hidden="true"><use href="#i-port"/></svg><span>{{.T "nav.ports"}}</span></a></li>
+    <li><a class="nav__link" href="/devices" {{if eq .Active "devices"}}aria-current="page"{{end}}>
+      <svg class="icon" aria-hidden="true"><use href="#i-devices"/></svg><span>{{.T "nav.devices"}}</span></a></li>
+    <li><a class="nav__link" href="/settings" {{if eq .Active "settings"}}aria-current="page"{{end}}>
+      <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>{{.T "nav.settings"}}</span></a></li>
+  </ul>
+  {{if .Self.Name}}
+  <p class="nav__self">
+    <span class="nav__self-label">{{.T "nav.on"}}</span>
+    <strong class="nav__self-name">{{.Self.Name}}</strong>
+  </p>
+  {{end}}
+</nav>
+{{end}}

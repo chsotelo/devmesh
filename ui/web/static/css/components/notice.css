@@ -1,0 +1,31 @@
+/* Notices: something the reader should know before acting. */
+
+.notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.notice .icon {
+  margin-top: 1px;
+  color: var(--text-muted);
+}
+
+.notice--danger {
+  background: var(--danger-soft);
+}
+
+.notice--danger .icon {
+  color: var(--danger);
+}
+
+.dialog__body > .notice {
+  margin-bottom: 0;
+}

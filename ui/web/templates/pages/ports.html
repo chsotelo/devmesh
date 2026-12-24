@@ -1,0 +1,22 @@
+{{define "content"}}
+<header class="page-head">
+  <div>
+    <h1 class="page-head__title">{{.T "ports.title"}}</h1>
+    <p class="page-head__lead">{{.T "ports.lead"}}</p>
+  </div>
+</header>
+{{if .Machines}}
+<nav class="chips" aria-label="{{.T "ports.pick"}}">
+  {{range .Machines}}
+  <a class="chip" href="/ports?host={{.Name}}" data-state="{{.State}}" {{if .Colour}}data-colour="{{.Colour}}"{{end}} {{if .Selected}}aria-current="true"{{end}}>
+    <span class="chip__dot" aria-hidden="true"></span>{{.Name}}
+  </a>
+  {{end}}
+</nav>
+{{end}}
+<div data-partial="/partials/ports{{if .Host}}?host={{.Host}}{{end}}" data-every="20" data-load>
+  {{template "fragment-ports" .}}
+</div>
+{{end}}
+
+{{define "dialogs"}}{{end}}

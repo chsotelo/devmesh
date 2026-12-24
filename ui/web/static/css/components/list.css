@@ -1,0 +1,87 @@
+/* Rows of things: ports, forwards, doors, devices, browsers. */
+
+.list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.list--attention {
+  border-color: var(--warning);
+}
+
+.list__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.list__row + .list__row {
+  border-top: 1px solid var(--border);
+}
+
+.list__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.list__icon--on {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.list__icon--attention {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.list__icon--tinted {
+  background: color-mix(in srgb, var(--device) 18%, transparent);
+  /* Resolved here, where --device has this element's value. */
+  color: var(--device-ink);
+}
+
+.list__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.list__title--clip {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.list__sub {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.list__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 560px) {
+  .list__row {
+    padding: var(--space-3);
+  }
+}

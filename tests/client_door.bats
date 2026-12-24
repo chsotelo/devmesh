@@ -22,7 +22,7 @@ teardown() {
 
 pubof() { awk '{print $1 " " $2}' "$1.pub"; }
 owner_sign() { tr_sign "$HOME/.ssh/id_devmesh" "$(tr_msg "$1" "$2" "$3")"; }
-admin() { SSH_ORIGINAL_COMMAND=$1 devmesh _ssh tablet; }
+admin() { SSH_ORIGINAL_COMMAND=$1 admin_as tablet; }
 
 enroll_dev() {
   local name=$1 kind=$2 code
@@ -40,7 +40,7 @@ enroll_dev() {
 # The owner is this test's "tablet" (a phone): its key is ~/.ssh/id_devmesh.
 enroll_owner() {
   local code
-  export STUB_ADMIN_CMD="bash '$REPO/server/sbin/devmesh' _ssh tablet"
+  export STUB_ADMIN_CMD="admin_as tablet"
   devmesh invite tablet --phone --owner >/dev/null
   code=$(invite_code)
   printf 'kind phone\nwg %s\nclient %s\n' "$(new_wg_pub)" "$(new_ssh_pub "$HOME/.ssh/id_devmesh")" |

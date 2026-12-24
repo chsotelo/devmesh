@@ -160,7 +160,7 @@ collect_answers() {
 
 sha_verify() {
   local dir=$1 name=$2
-  if command -v sha256sum >/dev/null 2>&1 && sha256sum --help 2>&1 | grep -q -- --ignore-missing; then
+  if command -v sha256sum >/dev/null 2>&1 && [[ $(sha256sum --help 2>&1) == *--ignore-missing* ]]; then
     (cd "$dir" && sha256sum -c --ignore-missing SHA256SUMS >/dev/null 2>&1) || return 1
     grep -q "  $name\$" "$dir/SHA256SUMS"
   else

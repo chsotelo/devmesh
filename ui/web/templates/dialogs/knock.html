@@ -1,0 +1,34 @@
+{{/* Asking a phone or tablet to let this machine in. The trigger fills "device". */}}
+{{define "dialog-knock"}}
+<dialog class="dialog" id="dialog-knock" aria-labelledby="dialog-knock-title">
+  <form class="dialog__form" method="dialog" data-action="/api/knock">
+    <header class="dialog__head">
+      <h2 class="dialog__title" id="dialog-knock-title">{{.T "knock.dialog.title"}}</h2>
+      <p class="dialog__subject" data-slot="device"></p>
+    </header>
+    <div class="dialog__body">
+      <p>{{.T "knock.dialog.text"}}</p>
+      <fieldset class="segmented">
+        <legend class="field__label">{{.T "doors.how_long"}}</legend>
+        <div class="segmented__options">
+          {{range .Durations}}
+          <label class="segmented__option">
+            <input type="radio" name="duration" value="{{.}}" {{if eq . "30m"}}checked{{end}}>
+            <span>{{.}}</span>
+          </label>
+          {{end}}
+        </div>
+      </fieldset>
+      <label class="field">
+        <span class="field__label">{{.T "knock.dialog.reason"}}</span>
+        <input class="input" name="reason" maxlength="140" autocomplete="off">
+      </label>
+      <input type="hidden" name="device" data-fill="device">
+    </div>
+    <footer class="dialog__foot">
+      <button class="btn btn--ghost" type="button" data-close-dialog>{{.T "action.cancel"}}</button>
+      <button class="btn btn--primary" type="submit">{{.T "knock.action"}}</button>
+    </footer>
+  </form>
+</dialog>
+{{end}}

@@ -1,0 +1,8 @@
+# The workflows name each action by commit, not by tag (a tag can be moved). This proposes the
+# new commits, so the pins do not rot.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

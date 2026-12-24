@@ -1,0 +1,19 @@
+{{/* The frame of the pages shown before signing in: no navigation, no session. */}}
+{{define "bare"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+  {{template "head" .}}
+  {{if .Key}}
+  <meta name="dm-key" content="{{.Key}}">
+  <meta name="dm-next" content="{{.Next}}">
+  <script src="{{asset "js/key.js"}}"></script>
+  {{end}}
+</head>
+<body class="bare">
+  {{template "icons"}}
+  <main class="bare__main" id="main">
+    {{template "content" .}}
+  </main>
+</body>
+</html>
+{{end}}

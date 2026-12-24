@@ -1,0 +1,89 @@
+/* A phone's own door: the one big control of the doors page. */
+
+.door {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6);
+}
+
+.door[data-state="open"] {
+  border-color: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+
+.door__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.door__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.door[data-state="open"] .door__icon {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.door__icon .icon {
+  width: 28px;
+  height: 28px;
+}
+
+.door__title {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.door__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.door__timer {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.door__timer > time {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.door__text {
+  color: var(--text-muted);
+}
+
+.door__form {
+  display: grid;
+  gap: var(--space-5);
+  justify-items: start;
+}
+
+@media (max-width: 560px) {
+  .door__form > .btn,
+  .door__actions > .btn {
+    width: 100%;
+  }
+
+  .door .segmented__options {
+    width: 100%;
+  }
+
+  .door .segmented__option {
+    flex: 1;
+  }
+}

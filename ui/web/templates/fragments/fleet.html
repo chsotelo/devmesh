@@ -1,0 +1,91 @@
+{{/* The device cards of the fleet page. Refreshed every few seconds. */}}
+{{define "fragment-fleet"}}
+{{if .Err}}
+<p class="notice notice--danger"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>{{.Err}}</span></p>
+{{end}}
+
+<section class="section" aria-labelledby="fleet-machines">
+  <header class="section__head">
+    <h2 class="section__title" id="fleet-machines">{{.T "fleet.machines"}}</h2>
+    <span class="count">{{len .Machines}}</span>
+    <span class="pill pill--{{.Hub.State}} section__aside">{{.Hub.Label}}</span>
+  </header>
+  {{if .Machines}}
+  <ul class="grid">
+    {{range .Machines}}
+    <li class="card device" data-state="{{.State}}" {{if .Colour}}data-colour="{{.Colour}}"{{end}}>
+      <header class="device__head">
+        <span class="device__icon" aria-hidden="true"><svg class="icon"><use href="#i-laptop"/></svg></span>
+        <div class="device__title">
+          <h3 class="device__name">{{.Name}}</h3>
+          {{if .IsSelf}}<span class="tag">{{$.T "fleet.this_device"}}</span>{{end}}
+        </div>
+        <span class="pill pill--{{.State}}">{{.StateLabel}}</span>
+      </header>
+      <dl class="facts">
+        {{if .IP}}<div class="facts__row"><dt>{{$.T "fact.address"}}</dt><dd>{{if .User}}{{.User}}@{{end}}{{.IP}}</dd></div>{{end}}
+        {{if .LAN}}<div class="facts__row"><dt>{{$.T "fact.lan"}}</dt><dd>{{.LAN}}</dd></div>{{end}}
+        {{if .PathLabel}}<div class="facts__row"><dt>{{$.T "fact.path"}}</dt><dd>{{.PathLabel}}</dd></div>{{end}}
+      </dl>
+      {{if .Note}}<p class="device__note">{{.Note}}</p>{{end}}
+      <footer class="device__actions">
+        {{if .CanWake}}
+        <button class="btn btn--small btn--primary" type="button" data-action="/api/power" data-f-host="{{.Name}}" data-f-action="wake">
+          <svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>{{$.T "power.wake"}}
+        </button>
+        {{end}}
+        {{if .CanSuspend}}
+        <button class="btn btn--small" type="button" data-open-dialog="dialog-suspend" data-fill-host="{{.Name}}">
+          <svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>{{$.T "power.suspend"}}
+        </button>
+        {{end}}
+        {{if .CanOff}}
+        <button class="btn btn--small btn--quiet-danger" type="button" data-open-dialog="dialog-power-off" data-fill-host="{{.Name}}">
+          <svg class="icon" aria-hidden="true"><use href="#i-power"/></svg>{{$.T "power.off"}}
+        </button>
+        {{end}}
+        {{if eq .State "on"}}
+        <a class="btn btn--small btn--ghost btn--icon device__more" href="/ports?host={{.Name}}" aria-label="{{$.T "ports.of" .Name}}" title="{{$.T "ports.of" .Name}}">
+          <svg class="icon" aria-hidden="true"><use href="#i-port"/></svg>
+        </a>
+        {{end}}
+      </footer>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="empty">
+    <svg class="icon empty__icon" aria-hidden="true"><use href="#i-laptop"/></svg>
+    <p class="empty__title">{{.T "fleet.no_machines"}}</p>
+    <p class="empty__text">{{.T "fleet.no_machines_hint"}}</p>
+    <a class="btn btn--primary" href="/devices">{{.T "devices.add"}}</a>
+  </div>
+  {{end}}
+</section>
+
+{{if .Phones}}
+<section class="section" aria-labelledby="fleet-phones">
+  <header class="section__head">
+    <h2 class="section__title" id="fleet-phones">{{.T "fleet.phones"}}</h2>
+    <span class="count">{{len .Phones}}</span>
+  </header>
+  <ul class="grid grid--compact">
+    {{range .Phones}}
+    <li class="card device device--compact">
+      <header class="device__head">
+        <span class="device__icon" aria-hidden="true"><svg class="icon"><use href="#i-phone"/></svg></span>
+        <div class="device__title">
+          <h3 class="device__name">{{.Name}}</h3>
+          {{if .IsSelf}}<span class="tag">{{$.T "fleet.this_device"}}</span>{{end}}
+        </div>
+        <a class="btn btn--ghost btn--small" href="/doors">
+          <svg class="icon" aria-hidden="true"><use href="#i-door"/></svg>{{$.T "nav.doors"}}
+        </a>
+      </header>
+      {{if .IP}}<p class="device__sub">{{.IP}}</p>{{end}}
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+{{end}}

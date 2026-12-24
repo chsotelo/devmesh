@@ -1,0 +1,92 @@
+{{/* The doors: on a phone, its own door with the controls; on a machine, every phone's door. */}}
+{{define "fragment-doors"}}
+{{if not .Loaded}}
+<div class="card skeleton skeleton--block" aria-hidden="true"></div>
+{{else if .Err}}
+<p class="notice notice--danger"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>{{.Err}}</span></p>
+{{else if .IsHost}}
+<section class="card door" data-state="{{.Own.State}}" aria-labelledby="door-own">
+  <header class="door__head">
+    <span class="door__icon" aria-hidden="true"><svg class="icon"><use href="#i-door"/></svg></span>
+    <div>
+      <h2 class="door__title" id="door-own">{{.T "doors.own" .Own.Device}}</h2>
+      <p class="door__state">
+        <span class="pill pill--{{if eq .Own.State "open"}}on{{else}}off{{end}}">{{.Own.StateLabel}}</span>
+        {{if and (eq .Own.State "open") .Own.ClosesAt}}
+        <span class="door__timer">{{.T "doors.closes_in"}} <time data-closes-at="{{.Own.ClosesAt}}">…</time></span>
+        {{end}}
+      </p>
+    </div>
+  </header>
+  {{if eq .Own.State "open"}}
+  <p class="door__text">{{.T "doors.open_text" .Own.Command}}</p>
+  {{if .Own.Guests}}<p class="door__text door__guests">{{.T "doors.guests" .Own.Guests}}</p>{{end}}
+  <div class="door__actions">
+    <button class="btn btn--danger" type="button" data-action="/api/door/close">
+      <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>{{.T "doors.close"}}
+    </button>
+  </div>
+  {{else if .CanOpen}}
+  <form class="door__form" method="dialog" data-action="/api/door/open">
+    <fieldset class="segmented">
+      <legend class="field__label">{{.T "doors.how_long"}}</legend>
+      <div class="segmented__options">
+        {{range .Durations}}
+        <label class="segmented__option">
+          <input type="radio" name="duration" value="{{.}}" {{if eq . "30m"}}checked{{end}}>
+          <span>{{.}}</span>
+        </label>
+        {{end}}
+      </div>
+    </fieldset>
+    <button class="btn btn--primary btn--large" type="submit">
+      <svg class="icon" aria-hidden="true"><use href="#i-door"/></svg>{{.T "doors.open"}}
+    </button>
+  </form>
+  {{else}}
+  <p class="notice"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span>{{.Why}}</span></p>
+  {{end}}
+</section>
+<p class="help">{{.T "doors.host_help"}}</p>
+{{else}}
+  {{if .Doors}}
+  <ul class="list">
+    {{range .Doors}}
+    <li class="list__row">
+      <span class="list__icon" aria-hidden="true"><svg class="icon"><use href="#i-phone"/></svg></span>
+      <div class="list__main">
+        <p class="list__title">{{.Device}}</p>
+        {{if eq .State "open"}}
+        <p class="list__sub"><code class="code">{{.Command}}</code></p>
+        {{else if eq .State "unavailable"}}
+        <p class="list__sub">{{$.T "doors.unavailable_hint"}}</p>
+        {{else}}
+        <p class="list__sub">{{$.T "doors.closed_hint"}}</p>
+        {{end}}
+      </div>
+      <div class="list__end">
+        <span class="pill pill--{{if eq .State "open"}}on{{else}}off{{end}}">{{.StateLabel}}</span>
+        {{if eq .State "closed"}}
+        <button class="btn btn--small" type="button" data-open-dialog="dialog-knock" data-fill-device="{{.Device}}">
+          <svg class="icon" aria-hidden="true"><use href="#i-door"/></svg>{{$.T "knock.action"}}
+        </button>
+        {{end}}
+        {{if eq .State "open"}}
+        <button class="btn btn--ghost btn--icon" type="button" data-copy="{{.Command}}" aria-label="{{$.T "action.copy"}}">
+          <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
+        </button>
+        {{end}}
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="empty">
+    <svg class="icon empty__icon" aria-hidden="true"><use href="#i-phone"/></svg>
+    <p class="empty__title">{{.T "doors.no_phones"}}</p>
+    <p class="empty__text">{{.T "doors.no_phones_hint"}}</p>
+  </div>
+  {{end}}
+<p class="help">{{.T "doors.visitor_help"}}</p>
+{{end}}
+{{end}}

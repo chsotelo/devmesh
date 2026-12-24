@@ -1,0 +1,44 @@
+{{/* Confirmations of the power actions. The trigger fills "host" (data-fill-host). */}}
+{{define "dialog-suspend"}}
+<dialog class="dialog" id="dialog-suspend" aria-labelledby="dialog-suspend-title">
+  <form class="dialog__form" method="dialog" data-action="/api/power">
+    <header class="dialog__head">
+      <h2 class="dialog__title" id="dialog-suspend-title">{{.T "power.suspend.title"}}</h2>
+      <p class="dialog__subject" data-slot="host"></p>
+    </header>
+    <div class="dialog__body">
+      <p>{{.T "power.suspend.text"}}</p>
+      <input type="hidden" name="host" data-fill="host">
+      <input type="hidden" name="action" value="suspend">
+    </div>
+    <footer class="dialog__foot">
+      <button class="btn btn--ghost" type="button" data-close-dialog>{{.T "action.cancel"}}</button>
+      <button class="btn btn--primary" type="submit">{{.T "power.suspend"}}</button>
+    </footer>
+  </form>
+</dialog>
+{{end}}
+
+{{define "dialog-power-off"}}
+<dialog class="dialog" id="dialog-power-off" aria-labelledby="dialog-power-off-title">
+  <form class="dialog__form" method="dialog" data-action="/api/power">
+    <header class="dialog__head">
+      <h2 class="dialog__title" id="dialog-power-off-title">{{.T "power.off.title"}}</h2>
+      <p class="dialog__subject" data-slot="host"></p>
+    </header>
+    <div class="dialog__body">
+      <p class="notice notice--danger"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>{{.T "power.off.text"}}</span></p>
+      <label class="field">
+        <span class="field__label">{{.T "confirm.type_name"}}</span>
+        <input class="input" name="confirm" required autocomplete="off" autocapitalize="none" spellcheck="false" data-must-equal="host">
+      </label>
+      <input type="hidden" name="host" data-fill="host">
+      <input type="hidden" name="action" value="off">
+    </div>
+    <footer class="dialog__foot">
+      <button class="btn btn--ghost" type="button" data-close-dialog>{{.T "action.cancel"}}</button>
+      <button class="btn btn--danger" type="submit">{{.T "power.off"}}</button>
+    </footer>
+  </form>
+</dialog>
+{{end}}

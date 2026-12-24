@@ -54,12 +54,14 @@ cmd_ls() {
   done < <(invite_codes)
 }
 
+# notify TITLE MESSAGE TAGS [CLICK] — CLICK is the address the notification opens when tapped.
 notify() {
-  local title=$1 msg=$2 tags=$3
+  local title=$1 msg=$2 tags=$3 click=${4:-} extra=()
   [[ -n $NTFY_URL ]] || return 0
+  [[ -z $click ]] || extra=(-H "Click: $click")
   # Token through a curl config on stdin, never in argv (visible in ps).
   printf 'header = "Authorization: Bearer %s"\n' "$NTFY_TOKEN" |
-    curl -fsS -m 10 -K - -H "Title: $title" -H "Tags: $tags" -d "$msg" \
+    curl -fsS -m 10 -K - -H "Title: $title" -H "Tags: $tags" "${extra[@]}" -d "$msg" \
       "$NTFY_URL/$NTFY_TOPIC" >/dev/null || warn "ntfy notification failed"
 }
 

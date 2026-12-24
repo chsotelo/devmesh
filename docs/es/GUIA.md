@@ -249,9 +249,78 @@ Los mensajes salen en **inglés** por defecto. Para español usa `DM_LANG=es` (p
 | Actualizar `dm` | `dm update` |
 | Seguir al hub si cambió de dirección | `dm repoint <ip-o-host>` |
 | Aviso al celular cuando Claude te necesita | `dm notify on\|off\|status` |
+| La malla en una pestaña del navegador (`http://devmesh.localhost:7373`) | `dm ui` |
 | Ayuda | `dm help` |
 
 La integración con la shell agrega un solo alias, `m='dm go'`.
+
+---
+
+### `dm ui`: la malla en una pestaña del navegador
+
+```
+http://devmesh.localhost:7373
+```
+
+El panel se instala con el cliente y queda siempre en marcha en cada dispositivo, así que esa
+dirección responde siempre en el dispositivo que tienes en la mano. La primera vez en un
+navegador ejecuta `dm ui`: abre el panel ya con la sesión iniciada, y ese navegador queda con
+sesión (hasta un año, 90 días sin visitarlo). Guárdalo en marcadores o, en un teléfono, usa
+"Instalar aplicación" del navegador.
+
+- **Flota:** qué máquinas están encendidas y por dónde se llega a ellas; despertar, suspender, apagar.
+- **Puertas:** en un teléfono o tablet, abrir o cerrar su puerta con temporizador; en una
+  máquina, ver qué puertas están abiertas y cómo entrar, y tocar una que está cerrada.
+- **Toques:** cuando una máquina pide entrar a este teléfono o tablet, todas las páginas
+  muestran quién pide, por cuánto tiempo y para qué. "Dejar entrar" abre la puerta solo para
+  esa máquina.
+- **Enviar:** archivos de este dispositivo a `~/devmesh-inbox` de una máquina. En Android,
+  comparte desde cualquier app y elige devmesh (el panel instalado) o Termux: los archivos
+  llegan listos para enviar.
+- **Puertos:** los puertos en escucha de una máquina, abiertos en este dispositivo con un toque (`dm port`).
+- **Dispositivos:** agregar uno (línea de alta y QR), aprobar uno que espera escribiendo el
+  final de sus huellas, quitar uno; las huellas y los aprobadores de este dispositivo.
+- **Ajustes:** este dispositivo, el hub, notificaciones, el firewall de la malla (solo
+  lectura), tema, idioma y los navegadores con sesión.
+
+| Quieres… | Escribe |
+|---|---|
+| Abrir el panel, con sesión | `dm ui` |
+| Un enlace de entrada, sin abrir el navegador | `dm ui link` |
+| Pedirle a un teléfono que deje entrar a esta máquina, y esperar la respuesta | `dm knock tablet 20m para qué lo necesitas` |
+| Enviar un archivo de aquí a una máquina, eligiéndola en el panel | `dm share foto.jpg` |
+| Saber si corre · detenerlo · iniciarlo | `dm ui status` · `dm ui stop` · `dm ui start` |
+| Probarlo con dispositivos inventados | `dm ui serve --demo machine` (o `phone`) |
+
+Qué lo mantiene en marcha:
+
+- **Linux:** el servicio de usuario `devmesh-ui.service` (`systemctl --user status devmesh-ui`).
+- **macOS:** el agente de launchd `net.devmesh.ui`.
+- **Android (Termux):** Android no tiene servicios para Termux, y la app de WireGuard no puede
+  iniciar nada en él. El panel arranca con la primera terminal de Termux y sigue mientras
+  Termux siga; con la app [Termux:Boot](https://wiki.termux.com/wiki/Termux:Boot) instalada
+  arranca también al encender el teléfono. Si Android lo detuvo, abrir Termux lo trae de vuelta.
+
+Tocar la puerta, para agentes: `dm knock <teléfono> [tiempo] [motivo]` devuelve 0 cuando la
+puerta ya está abierta para esta máquina (luego `ssh <teléfono>-door`, `rsync`, …) y 1 si el
+dueño dijo que no o nadie respondió en tres minutos. `--no-wait` solo deja el pedido. El hub
+manda una notificación que abre el panel en el dispositivo; el propio dispositivo muestra el
+toque en cualquier página de su panel.
+
+Actualizaciones: las máquinas Linux se actualizan con su temporizador. A los teléfonos y a la
+Mac los actualiza el panel: pregunta al hub cada 30 minutos y, con llaves firmadas, instala
+solo la versión nueva. Sin llaves firmadas, Ajustes ofrece el botón "Actualizar ahora".
+`DM_AUTO_UPDATE=0` en la configuración del dispositivo apaga la instalación automática.
+
+Sobre la dirección: todo nombre bajo `localhost` significa "este dispositivo", y los navegadores
+lo resuelven solos. No se toca ningún archivo hosts ni se anuncia nada en tu red.
+`http://127.0.0.1:7373` es el mismo panel. Cada dispositivo tiene su propio panel: la puerta de
+un teléfono se abre en el teléfono, con la llave del teléfono.
+
+No hay contraseña: la entrada es un enlace de un solo uso (cinco minutos) que solo consigue
+quien está en la terminal del dispositivo. `Ajustes → Bloquear este navegador` termina una
+sesión. Apagar una máquina y quitar un dispositivo piden su nombre; aprobar pide las huellas,
+igual que `dm approve`. Cada cambio queda escrito en `~/.local/state/devmesh/ui/audit.log`.
 
 ---
 
@@ -318,10 +387,12 @@ Con aprobadores, un hub comprometido no puede dar acceso, suplantar una máquina
 - **Primer aprobador (dueño).** En el hub: `devmesh invite <nombre> --owner` (solo mientras el hub no tenga ninguno). El dispositivo que se une con esa línea confía en su propia llave.
 - **Un dispositivo nuevo se une** y queda `pending` (`dm devices`). Al final imprime sus huellas: `Approve on an approver device: dm approve <nombre> (check: client SHA256:..., host SHA256:...)`.
 - **Aprobar** en un aprobador: `dm approve` lista lo que espera; `dm approve <nombre>` pide la comprobación. Las huellas no se muestran: léelas en el dispositivo nuevo (las imprime al final de unirse, o `dm trust status` allí) y escribe los últimos 16 caracteres de la huella de host (máquinas) o de cliente (teléfonos, Macs). `--signer` lo vuelve también aprobador. (`--yes` es solo para pruebas, `DM_TEST=1`.)
+- **Clave de firma.** Una sola vez, en el dispositivo dueño: `dm trust rekey`. Crea una clave de firma aparte con passphrase, cambia la clave de login y revoca la vieja. Desde entonces `dm approve`, `dm rm` y `make hub` piden la passphrase, así que aprobar y quitar se hacen en una terminal, no en el panel. Guarda una copia de `~/.ssh/id_devmesh_sign` en un lugar seguro.
+- **Que otras máquinas no entren a una máquina.** `dm peers off` (Linux: `sudo devmesh-node peers off`): los teléfonos y tablets siguen entrando; las demás máquinas no. Recomendado en el dispositivo dueño. `dm peers on` lo deshace.
 - **Quitar.** `dm rm` en un aprobador también firma una revocación: los dispositivos descartan esa llave y nunca vuelven a aceptar una aprobación vieja de ella.
 - **Instalación existente (0.7).** En el hub: `devmesh owner <dispositivo>`. En ese dispositivo: `dm trust pin` y luego `dm trust init` (pide, por dispositivo, los últimos 16 caracteres de su huella; `--i-checked-all` lo omite: peligroso). En cada máquina: `dm trust pin` (imprime los `sudo` necesarios). `dm trust pin --reset` reemplaza a los aprobadores (escribe el final de la huella del dueño, leída con `dm trust status` en el dueño). `dm trust status` muestra el modo, los aprobadores y lo pendiente.
 - En modo firmado, un dispositivo sin `allowed_signers` se niega a sincronizar, refrescar o actualizar en vez de volver al modo abierto.
-- **Actualizaciones automáticas.** Con aprobadores, cada dispositivo se actualiza solo y solo a versiones firmadas por un aprobador: las máquinas Linux cada 30 minutos (`devmesh-update.timer`, sin `sudo` ni nadie conectado), la Mac y el teléfono al abrir `dm`. Para publicar una versión, despliega el hub desde un aprobador (`make hub` firma el bundle). Sin aprobadores no se actualiza nada solo: usa `dm update`. `DM_AUTO_UPDATE=0` lo apaga en la Mac o el teléfono.
+- **Actualizaciones automáticas.** Con aprobadores, cada dispositivo se actualiza solo y solo a versiones firmadas por un aprobador: las máquinas Linux cada 30 minutos (`devmesh-update.timer`, sin `sudo` ni nadie conectado), la Mac y el teléfono a través del panel, que pregunta al hub cada 30 minutos. Para publicar una versión, despliega el hub desde un aprobador (`make hub` firma el bundle). Sin aprobadores no se actualiza nada solo: usa `dm update`. `DM_AUTO_UPDATE=0` lo apaga en la Mac o el teléfono.
 - Límite conocido: la confianza parte de la línea de unión y de las huellas que comparas; hazlo en un dispositivo que tengas en la mano.
 
 ## 5. Si pierdes un dispositivo

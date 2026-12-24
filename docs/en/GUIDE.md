@@ -262,9 +262,74 @@ translation shows in English.
 | Update `dm` | `dm update` |
 | Follow a moved hub | `dm repoint <ip-or-host>` |
 | Phone push when Claude needs you | `dm notify on\|off\|status` |
+| The mesh in a browser tab (`http://devmesh.localhost:7373`) | `dm ui` |
 | Help | `dm help` |
 
 The shell integration adds one alias, `m='dm go'`.
+
+---
+
+### `dm ui`: the mesh in a browser tab
+
+```
+http://devmesh.localhost:7373
+```
+
+The panel is installed with the client and kept running on each device, so that address always
+answers on the device you are holding. The first time on a browser, run `dm ui`: it opens the
+panel already signed in, and that browser stays signed in (up to a year, 90 days without
+visiting). Bookmark it, or on a phone use the browser's "Install app".
+
+- **Fleet:** which machines are on and how they are reached; wake, suspend, power off.
+- **Doors:** on a phone or tablet, open or close its door with a timer; on a machine, see
+  which doors are open and how to enter, and knock on a closed one.
+- **Knocks:** when a machine asks to be let into this phone or tablet, every page shows who
+  asks, for how long and why. "Let it in" opens the door for that machine only.
+- **Send:** files from this device into a machine's `~/devmesh-inbox`. On Android, share from
+  any app and pick devmesh (the installed panel) or Termux: the files arrive ready to send.
+- **Ports:** a machine's listening ports, opened on this device with one tap (`dm port`).
+- **Devices:** add a device (join line and QR), approve one that is waiting by typing the end
+  of its fingerprints, remove one; this device's own fingerprints and approvers.
+- **Settings:** this device, the hub, the version and its updates, notifications, the mesh
+  firewall (read only), theme, language, and the browsers that are signed in.
+
+| You want to… | Type |
+|---|---|
+| Open the panel, signed in | `dm ui` |
+| A sign-in link, without opening a browser | `dm ui link` |
+| Ask a phone to let this machine in, and wait for the answer | `dm knock tablet 20m why you need it` |
+| Send a file from here to a machine, picking it in the panel | `dm share photo.jpg` |
+| Is it running · stop it · start it | `dm ui status` · `dm ui stop` · `dm ui start` |
+| Try it with made-up devices | `dm ui serve --demo machine` (or `phone`) |
+
+What keeps it running:
+
+- **Linux:** the user service `devmesh-ui.service` (`systemctl --user status devmesh-ui`).
+- **macOS:** the launchd agent `net.devmesh.ui`.
+- **Android (Termux):** Android has no services for Termux, and the WireGuard app cannot start
+  anything in it. The panel starts with the first Termux shell and stays up while Termux does;
+  with the [Termux:Boot](https://wiki.termux.com/wiki/Termux:Boot) app installed it also starts
+  when the phone boots. If Android stopped it, opening Termux brings it back.
+
+Knocking, for agents: `dm knock <phone> [time] [reason]` returns 0 once the door is open for
+this machine (then `ssh <phone>-door`, `rsync`, …), 1 when the owner said no or nobody answered
+within three minutes. `--no-wait` only leaves the request. The hub pushes a notification that
+opens the panel on the device; the device itself shows the knock on any page of its panel.
+
+Updates: Linux machines update through their timer. Phones and Macs are updated by the panel:
+it asks the hub every 30 minutes and, in signed mode, installs a newer client by itself.
+Without signed keys Settings offers an "Update now" button instead. `DM_AUTO_UPDATE=0` in the
+device's config turns the automatic install off.
+
+About the address: every name under `localhost` means "this device", and browsers resolve it
+by themselves. Nothing is added to a hosts file and nothing is announced on your network.
+`http://127.0.0.1:7373` is the same panel. Each device has its own panel: a phone's door is
+opened on the phone, with the phone's key.
+
+There is no password: the way in is a one-time link (five minutes) that only someone at the
+device's terminal can get. `Settings → Lock this browser` ends a session. Powering off and
+removing a device ask for the device's name; approving asks for the fingerprints, exactly like
+`dm approve`. Every change is written to `~/.local/state/devmesh/ui/audit.log`.
 
 ---
 
@@ -340,6 +405,8 @@ With approvers, a compromised hub cannot add access, impersonate a machine or sh
 - **First approver (owner).** On the hub: `devmesh invite <name> --owner` (only while the hub has none). The device that joins with that line trusts its own key.
 - **A new device joins** and waits as `pending` (`dm devices`). At the end of its join it prints its fingerprints: `Approve on an approver device: dm approve <name> (check: client SHA256:..., host SHA256:...)`.
 - **Approve** on an approver device: `dm approve` lists what waits; `dm approve <name>` asks for the check. The fingerprints are not shown: read them on the new device (printed at the end of its join, or `dm trust status` there) and type the last 16 characters of the host fingerprint (machines) or client fingerprint (phones, Macs). `--signer` also makes it an approver. (`--yes` is for tests only, `DM_TEST=1`.)
+- **Signing key.** Once, on the owner device: `dm trust rekey`. It makes a separate signing key with a passphrase, replaces the login key and revokes the old one. From then on `dm approve`, `dm rm` and `make hub` ask for the passphrase, so approving and removing are done in a terminal, not in the panel. Keep a copy of `~/.ssh/id_devmesh_sign` somewhere safe.
+- **Keep machines out of a machine.** `dm peers off` (Linux: `sudo devmesh-node peers off`): phones and tablets still get in, other machines do not. Recommended on the owner device. `dm peers on` undoes it.
 - **Remove.** `dm rm` on an approver device also signs a revocation: devices drop that key and never accept an old approval of it again.
 - **Existing install (0.7).** On the hub: `devmesh owner <device>`. On that device: `dm trust pin`, then `dm trust init` (asks per device for the last 16 characters of its fingerprint; `--i-checked-all` skips it: dangerous). On each machine: `dm trust pin` (prints the `sudo` lines it needs). `dm trust pin --reset` replaces the approvers (type the end of the owner fingerprint, read with `dm trust status` on the owner). `dm trust status` shows the mode, approvers and what waits.
 - In signed mode a device with a missing `allowed_signers` refuses to sync, refresh or update instead of falling back.

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 DEVMESH_LIB=${DEVMESH_LIB:-/usr/local/lib/devmesh}
-for _lib in common registry render trust invite enroll devices status admin backup; do
+for _lib in common registry render trust rekey invite enroll devices status admin knock backup; do
   # shellcheck source=/dev/null
   source "$DEVMESH_LIB/$_lib.sh"
 done

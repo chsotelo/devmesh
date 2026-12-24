@@ -30,10 +30,16 @@ setup_hub() {
 
 devmesh() { bash "$REPO/server/sbin/devmesh" "$@"; }
 
+# admin_as NAME — the forced command of NAME's current key (what dmadmin.keys holds for it).
+admin_as() {
+  bash "$REPO/server/sbin/devmesh" _ssh "$1" "$(awk -F'\t' -v n="$1" '$1 == n {sub(/^[^ ]* /, "", $10); print $10}' "$DEVMESH_ETC/registry.tsv")"
+}
+export -f admin_as
+
 # Load hub libraries into the current shell (unit tests).
 load_hub_libs() {
   local l
-  for l in common registry render trust invite enroll devices status admin backup; do
+  for l in common registry render trust rekey invite enroll devices status admin backup; do
     # shellcheck source=/dev/null
     source "$REPO/server/lib/$l.sh"
   done
@@ -99,7 +105,7 @@ setup_client() {
   printf 'pc2\tmachine\t10.73.0.3\t2203\t24\tdev\thome\t-\n' >>"$DM_CACHE/hosts.tsv"
   printf 'tablet\tphone\t10.73.0.4\t-\t-\t-\t-\t-\n' >>"$DM_CACHE/hosts.tsv"
   local l
-  for l in dm_core dm_remote dm_files dm_admin dm_repoint dm_trust dm_notify dm_power dm_herdr dm_door; do
+  for l in dm_core dm_remote dm_files dm_admin dm_repoint dm_trust dm_rekey dm_notify dm_power dm_herdr dm_door dm_knock dm_ui; do
     # shellcheck source=/dev/null
     source "$REPO/client/lib/$l.sh"
   done
