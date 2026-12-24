@@ -11,6 +11,9 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A Linux machine could stay out of the mesh after a boot or a WireGuard restart.** When the
+  system gave WireGuard a port from 60000 to 60999 (about 1 start in 30), the machine's own
+  firewall took the hub's answers for mosh traffic from outside and dropped them.
 - A machine could take a very long key list with an invalid line as valid (open mode), when
   the check stopped at that line before reading the rest.
 - Updating a Linux machine printed a tar warning for every file of a bundle made on a Mac.

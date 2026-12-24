@@ -207,6 +207,9 @@ check "pc2 -> lap over path A (WireGuard)" bash -c "[ \"\$(docker exec -u dev dm
 x dm-pc2 systemctl stop wg-quick@devmesh || true
 check "pc2 -> lap over path B (reverse tunnel, WireGuard down)" bash -c "[ \"\$(docker exec -u dev dm-pc2 bash -lc 'ssh -o BatchMode=yes lap-b hostname')\" = lap ]"
 x dm-pc2 systemctl start wg-quick@devmesh || true
+# The system may give WireGuard a port of mosh's range (60000-60999), which is filtered outside the mesh.
+x dm-pc2 wg set devmesh listen-port 60500
+eventually 30 "pc2 -> hub with WireGuard on a port of the mosh range" x dm-pc2 ping -c1 -W2 10.73.0.1
 LAP_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" dm-lap)
 check_not "lap sshd is not reachable on its LAN address" x dm-hub nc -z -w3 "$LAP_IP" 22
 check "ssh.socket disabled on 24.04, sshd bound to devmesh IP" bash -c "docker exec dm-lap ss -Hltn | grep -q '10.73.0.2:22'"

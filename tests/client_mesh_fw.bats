@@ -116,6 +116,7 @@ lan_state() { mkdir -p "$NODE_RUN" && printf '%s\n' "$1" >"$NODE_RUN/lan"; }
   fw lan
   [ "$(lan_rules)" = "DEVMESH-LAN -i lo -j RETURN
 DEVMESH-LAN -i devmesh -j RETURN
+DEVMESH-LAN -p udp -m conntrack --ctstate ESTABLISHED -j RETURN
 DEVMESH-LAN -j DROP" ]
   [ "$(grep -c '^INPUT .*DEVMESH-LAN' "$STUB_IPT")" -eq 2 ]
   grep -qxF "INPUT -p tcp --dport 22 -j DEVMESH-LAN" "$STUB_IPT"
@@ -128,6 +129,7 @@ DEVMESH-LAN -j DROP" ]
   fw lan
   [ "$(lan_rules)" = "DEVMESH-LAN -i lo -j RETURN
 DEVMESH-LAN -i devmesh -j RETURN
+DEVMESH-LAN -p udp -m conntrack --ctstate ESTABLISHED -j RETURN
 DEVMESH-LAN -i wlp1s0 -s 192.168.18.0/24 -j ACCEPT
 DEVMESH-LAN -j DROP" ]
 }
@@ -149,7 +151,7 @@ DEVMESH-LAN -j DROP" ]
   fw lan
   fw up devmesh
   fw down devmesh
-  [ "$(lan_rules | wc -l)" -eq 3 ]
+  [ "$(lan_rules | wc -l)" -eq 4 ]
   grep -qxF "INPUT -p tcp --dport 22 -j DEVMESH-LAN" "$STUB_IPT"
 }
 
@@ -214,7 +216,7 @@ lan_node() {
   node_lan forget
   ! grep -q DM_LAN_TRUST "$NODE_ETC/node.conf"
   [ -z "$(cat "$NODE_RUN/lan")" ]
-  [ "$(lan_rules | wc -l)" -eq 3 ]
+  [ "$(lan_rules | wc -l)" -eq 4 ]
 }
 
 @test "lan: trust, forget and apply need root; status does not" {
