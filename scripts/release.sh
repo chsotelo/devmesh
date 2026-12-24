@@ -48,7 +48,7 @@ export COPYFILE_DISABLE=1
 export GZIP=-n
 tarball="$outdir/$name.tar.gz"
 rm -f "$tarball"
-if tar --version 2>/dev/null | grep -q GNU; then
+if [[ $(tar --version 2>/dev/null) == *GNU* ]]; then
   tar -C "$stage" --sort=name --owner=0 --group=0 --numeric-owner \
     --mtime="$FIXED_MTIME" -czf "$tarball" "$name"
 else

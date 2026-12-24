@@ -19,7 +19,7 @@ for f in "${DM_ALLOWED_SIGNERS:-/nonexistent}" "$HOME/.config/devmesh/allowed_si
   [[ -s $f ]] && allowed=$f && break
 done
 if [[ ! -r $key.pub || -z $allowed ]] ||
-  ! awk '{print $3 " " $4}' "$allowed" | grep -qxF -- "$(awk '{print $1 " " $2}' "$key.pub")"; then
+  ! grep -qxF -- "$(awk '{print $1 " " $2}' "$key.pub")" <<<"$(awk '{print $3 " " $4}' "$allowed")"; then
   echo "sign-dist: this machine is not an approver; the client bundle will be served unsigned" >&2
   exit 0
 fi

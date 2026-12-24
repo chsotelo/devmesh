@@ -457,3 +457,13 @@ refresh_env() {
   [ "$status" -eq 0 ]
   [ ! -e "$BATS_TEST_TMPDIR/sc.log" ]
 }
+
+@test "node_valid_keys: a bad line is refused however long the list is" {
+  eval "$(sed -n '/^node_valid_keys() {/,/^}/p' "$REPO/client/sbin/devmesh-node")"
+  set -o pipefail
+  good="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI$(printf 'A%.0s' {1..43}) devmesh:lap"
+  yes "$good" | head -n 5000 >"$BATS_TEST_TMPDIR/good" || true
+  node_valid_keys "$BATS_TEST_TMPDIR/good"
+  { echo 'ssh-ed25519 AAAA evil'; cat "$BATS_TEST_TMPDIR/good"; } >"$BATS_TEST_TMPDIR/bad"
+  ! node_valid_keys "$BATS_TEST_TMPDIR/bad"
+}

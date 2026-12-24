@@ -83,7 +83,8 @@ node_tunnel() {
 node_valid_keys() {
   local re='^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43} devmesh:[a-z][a-z0-9-]*$'
   grep -q . "$1" || return 1
-  ! grep -v '^$' "$1" | grep -Evq "$re"
+  # Not "grep | grep -q": under pipefail, a long list with a bad line could end as valid.
+  ! grep -Evq "^$|$re" "$1"
 }
 
 # DM_TRUST=signed: the hub's bundle is only a carrier. A key is installed when an approver in

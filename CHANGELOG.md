@@ -7,6 +7,15 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-23
+
+### Fixed
+
+- A machine could take a very long key list with an invalid line as valid (open mode), when
+  the check stopped at that line before reading the rest.
+- Updating a Linux machine printed a tar warning for every file of a bundle made on a Mac.
+- The error for a connection opened with an old key says how to close it.
+
 ## [0.17.0] - 2026-12-23
 
 ### Security
@@ -35,7 +44,6 @@ and this project uses [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - `dm rm` stopped without a word on an approver that had never approved a device itself.
-- Updating a Linux machine printed a tar warning for every file of a bundle made on a Mac.
 
 ### Upgrading
 
