@@ -124,6 +124,7 @@ type Forward struct {
 // Firewall is what a Linux machine exposes on the mesh (read only).
 type Firewall struct {
 	Supported bool
+	Active    bool // the rules are in place (without iptables they are not)
 	Open      []FirewallRule
 	LANs      []TrustedLAN
 }

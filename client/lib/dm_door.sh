@@ -35,13 +35,12 @@ dm_door_authorized() {
   while read -r kind name key; do
     [[ $kind == host ]] && machines+=" $name "
   done <<<"$verified"
-  while read -r kind name key; do
-    [[ $kind == client || $kind == signer ]] || continue
+  while read -r name key; do
     [[ $machines == *" $name "* ]] || continue
     ip=$(awk -F'\t' -v n="$name" '$1 == n && $2 == "machine" {print $3; exit}' "$hosts")
     [[ $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || continue
     printf 'from="%s",restrict %s devmesh-door:%s\n' "$ip" "$key" "$name"
-  done <<<"$verified" | awk '!seen[$0]++'
+  done < <(tr_login_lines <<<"$verified")
 }
 
 dm_door_sftp() {

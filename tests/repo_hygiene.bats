@@ -66,3 +66,9 @@ FORBIDDEN=(
   LC_ALL=C run grep -rnIE "$pat" "$REPO/client" "$REPO/server" "$REPO/scripts" "$REPO/install.sh"
   [ -z "$output" ] || { printf '%s\n' "$output"; false; }
 }
+
+@test "workflows: every action is pinned to a commit, not to a tag that can move" {
+  run grep -rhE '^[[:space:]]*-?[[:space:]]*uses:' "$REPO/.github/workflows"
+  [ "$status" -eq 0 ]
+  ! grep -vE 'uses: [A-Za-z0-9._/-]+@[0-9a-f]{40} # v[0-9]' <<<"$output"
+}

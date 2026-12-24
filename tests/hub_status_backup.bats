@@ -152,13 +152,17 @@ lap_wg() { awk -F'\t' '$1 == "lap" {print $9}' "$DEVMESH_ETC/registry.tsv"; }
 @test "devmesh-fw: DOCKER-USER on Docker hosts, FORWARD otherwise, idempotent" {
   STUB_DOCKER=1 bash "$REPO/server/sbin/devmesh-fw" up devmesh
   STUB_DOCKER=1 bash "$REPO/server/sbin/devmesh-fw" up devmesh
-  [ "$(grep -c '^DOCKER-USER ' "$STUB_IPT")" -eq 2 ]
+  [ "$(grep -c '^DOCKER-USER ' "$STUB_IPT")" -eq 3 ]
   [ "$(grep '^DOCKER-USER ' "$STUB_IPT" | sed -n 1p)" = "DOCKER-USER -i devmesh ! -o devmesh -j DROP" ]
-  [ "$(grep '^DOCKER-USER ' "$STUB_IPT" | sed -n 2p)" = "DOCKER-USER -i devmesh -o devmesh -j ACCEPT" ]
+  [ "$(grep '^DOCKER-USER ' "$STUB_IPT" | sed -n 2p)" = "DOCKER-USER -i devmesh -o devmesh -j DEVMESH-HUB-FWD" ]
+  [ "$(grep '^DOCKER-USER ' "$STUB_IPT" | sed -n 3p)" = "DOCKER-USER -i devmesh -o devmesh -j ACCEPT" ]
   STUB_DOCKER=1 bash "$REPO/server/sbin/devmesh-fw" down devmesh
   [ ! -s "$STUB_IPT" ]
   bash "$REPO/server/sbin/devmesh-fw" up devmesh
-  grep -qxF "FORWARD -i devmesh -o devmesh -j ACCEPT" "$STUB_IPT"
+  # Without Docker too, nothing leaves the mesh through the hub.
+  [ "$(grep '^FORWARD ' "$STUB_IPT")" = "FORWARD -i devmesh ! -o devmesh -j DROP
+FORWARD -i devmesh -o devmesh -j DEVMESH-HUB-FWD
+FORWARD -i devmesh -o devmesh -j ACCEPT" ]
   ! grep -q '^DOCKER-USER' "$STUB_IPT"
   run bash "$REPO/server/sbin/devmesh-fw" up 'x;rm'
   [ "$status" -eq 2 ]
@@ -248,4 +252,43 @@ DEVMESH-HUB-IN -j DROP" ]
   : >"$DEVMESH_ETC/hub.conf"
   bash "$REPO/server/sbin/devmesh-fw" up devmesh
   [ "$(hub_in_rules | wc -l)" -eq 4 ]
+}
+
+# --- between devices: DEVMESH-HUB-FWD -----------------------------------------------------------
+fwd_rules() { grep '^DEVMESH-HUB-FWD ' "$STUB_IPT"; }
+row() { printf '%s\t%s\t%s\t-\t-\t-\t-\t-\twg\tck\t-\t-\tt\to\t%s\t%s\n' "$@" >>"$DEVMESH_ETC/registry.tsv"; }
+
+@test "devmesh-fw: pending devices are cut off; Macs and phones only answer ping, ssh and the door" {
+  : >"$DEVMESH_ETC/registry.tsv"
+  row lap machine 10.73.0.2 linux sig
+  row mac machine 10.73.0.3 macos owner
+  row new machine 10.73.0.4 linux -
+  printf 'mac\tk\towner\n' >"$DEVMESH_ETC/signers.tsv"
+  printf 'HUB_DEVICE_PORTS="8000"\n' >"$DEVMESH_ETC/hub.conf"
+  bash "$REPO/server/sbin/devmesh-fw" up devmesh
+  bash "$REPO/server/sbin/devmesh-fw" up devmesh
+  [ "$(fwd_rules)" = "DEVMESH-HUB-FWD -s 10.73.0.4 -j DROP
+DEVMESH-HUB-FWD -d 10.73.0.4 -j DROP
+DEVMESH-HUB-FWD -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+DEVMESH-HUB-FWD -d 10.73.0.3 -p icmp --icmp-type echo-request -j RETURN
+DEVMESH-HUB-FWD -d 10.73.0.3 -p tcp --dport 22 -j RETURN
+DEVMESH-HUB-FWD -d 10.73.0.3 -p tcp --dport 8022 -j RETURN
+DEVMESH-HUB-FWD -d 10.73.0.3 -p tcp --dport 8000 -j RETURN
+DEVMESH-HUB-FWD -d 10.73.0.3 -j DROP" ]
+}
+
+@test "devmesh-fw: on a hub without approvers nobody is pending" {
+  : >"$DEVMESH_ETC/registry.tsv"
+  row new machine 10.73.0.4 linux -
+  bash "$REPO/server/sbin/devmesh-fw" up devmesh
+  [ "$(fwd_rules)" = "DEVMESH-HUB-FWD -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN" ]
+}
+
+@test "apply: the rules between devices are rebuilt when the registry changes" {
+  export DEVMESH_SBIN="$REPO/server/sbin" STUB_WG_UP=1
+  enroll_phone ph
+  ip=$(awk -F'\t' '$1 == "ph" {print $3}' "$DEVMESH_ETC/registry.tsv")
+  fwd_rules | grep -qxF "DEVMESH-HUB-FWD -d $ip -j DROP"
+  devmesh remove ph --confirm ph >/dev/null
+  ! fwd_rules | grep -qF "$ip"
 }

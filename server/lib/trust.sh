@@ -21,6 +21,7 @@ signers_rows() {
   awk -F'\t' 'NF == 3' "$DEVMESH_SIGNERS"
 }
 signers_exist() { [[ -n $(signers_rows) ]]; }
+signers_count() { signers_rows | cut -f1 | sort -u | grep -c .; }
 signer_is() { signers_rows | awk -F'\t' -v n="$1" '$1 == n {f = 1} END {exit !f}'; }
 
 signer_add() {
@@ -85,6 +86,7 @@ cmd_owner() {
     [[ $sig == - ]] && reg_set_sig "$n" legacy
   done < <(reg_column name)
   render_all
+  fw_apply
   audit "owner set: $name"
   printf '%s is the first approver. Next: on it run "dm trust pin" then "dm trust init"\n' "$name"
 }
@@ -114,30 +116,50 @@ epoch_line() {
 
 epoch_serial() { [[ -r $DEVMESH_EPOCH ]] && awk -F'\t' 'NF == 4 {print $1; exit}' "$DEVMESH_EPOCH" || printf '0\n'; }
 
-# revoke <name>, stdin "revoke <sig>" and "epoch <sig>": an approver signed
-# "devmesh-revoke-v1 <name> <pubkey>" and the new epoch "devmesh-epoch-v1 <serial+1> <hash of the
-# revocation set including this one>". Devices keep both, so a later bundle that hides the
+# key_is_revoked PUBKEY
+key_is_revoked() { revoked_rows | awk -F'\t' -v k="$1" '$2 == k {f = 1} END {exit !f}'; }
+
+# revoke <name>, on stdin "revoke <sig>" (its client key), "revoke-host <sig>" (a machine's host
+# key), "revoke-signer <sig>" (an approver's signing key) and "epoch <sig>": an approver signed
+# "devmesh-revoke-v1 <name> <pubkey>" for each and the new epoch "devmesh-epoch-v1 <serial+1> <hash
+# of the revocation set including these>". Devices keep both, so a later bundle that hides the
 # revocation, or goes back to an older epoch, is rejected by them. Called before "remove".
 cmd_revoke() {
-  local caller=${ADMIN_CALLER:-} name=${1:-} input line sig="" esig="" row pub serial hash signer
+  local caller=${ADMIN_CALLER:-} name=${1:-} input line esig="" row pub serial hash signer field
+  local -A sigs=()
   valid_name "$name" || die "usage: revoke <name> (signatures on stdin)"
   signer_is "$caller" || die "only an approver can revoke devices"
   input=$(timeout "${ENROLL_TIMEOUT:-10}" head -c "$APPROVE_MAX_BYTES") || true
   ((${#input} < APPROVE_MAX_BYTES)) || die "input too large"
   while IFS= read -r line || [[ -n $line ]]; do
-    [[ $line == "revoke "* ]] && sig=${line#revoke }
-    [[ $line == "epoch "* ]] && esig=${line#epoch }
+    [[ -n $line ]] || continue
+    field=${line%% *}
+    case $field in
+      revoke | revoke-host | revoke-signer)
+        valid_sig "${line#* }" || die "invalid signature"
+        sigs[$field]=${line#* }
+        ;;
+      epoch) esig=${line#epoch } ;;
+      *) die "unknown field: $field" ;;
+    esac
   done <<<"$input"
-  valid_sig "$sig" || die "invalid signature"
+  [[ -n ${sigs[revoke]:-} ]] || die "invalid signature"
   valid_sig "$esig" || die "invalid epoch signature"
   lock_acquire
   row=$(reg_get "$name") || die "no such device: $name"
-  pub=$(reg_field "$row" client_pub)
-  trust_verify "$sig" "devmesh-revoke-v1 $name $pub" >/dev/null || die "revocation signature does not verify"
-  if signer_is "$name" && [[ $(signers_rows | grep -c .) -le 1 ]]; then die "refusing: $name is the last approver"; fi
-  if revoked_rows | awk -F'\t' -v k="$pub" '$2 == k {f = 1} END {exit !f}'; then die "that key is already revoked"; fi
+  if signer_is "$name" && [[ $(signers_count) -le 1 ]]; then die "refusing: $name is the last approver"; fi
   revoked_rows >"$DEVMESH_ETC/.revoked.tmp"
-  printf '%s\t%s\t%s\n' "$name" "$pub" "$sig" >>"$DEVMESH_ETC/.revoked.tmp"
+  for field in revoke revoke-host revoke-signer; do
+    [[ -n ${sigs[$field]:-} ]] || continue
+    case $field in
+      revoke) pub=$(reg_field "$row" client_pub) ;;
+      revoke-host) pub=$(reg_field "$row" host_pub) ;;
+      revoke-signer) pub=$(signers_rows | awk -F'\t' -v n="$name" '$1 == n {print $2; exit}') ;;
+    esac
+    trust_verify "${sigs[$field]}" "devmesh-revoke-v1 $name $pub" >/dev/null || die "revocation signature does not verify ($field)"
+    ! key_is_revoked "$pub" || die "that key is already revoked"
+    printf '%s\t%s\t%s\n' "$name" "$pub" "${sigs[$field]}" >>"$DEVMESH_ETC/.revoked.tmp"
+  done
   serial=$(($(epoch_serial) + 1))
   hash=$(
     cp "$DEVMESH_REVOKED" "$DEVMESH_ETC/.revoked.old" 2>/dev/null || : >"$DEVMESH_ETC/.revoked.old"
@@ -210,6 +232,7 @@ cmd_approve() {
   fi
   if [[ $hsig == - ]]; then reg_set_sig "$name" "$csig"; else reg_set_sig "$name" "$csig:$hsig"; fi
   render_all
+  fw_apply
   audit "approved $name by $caller (client=${got_client:+1} host=${got_host:+1} signer=${got_signer:+1})"
   printf 'approved %s\n' "$name"
 }

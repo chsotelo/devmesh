@@ -249,6 +249,7 @@
   "update.last": "Se actualizó solo de %s a %s el %s.",
   "firewall.title": "Firewall de la malla",
   "firewall.text": "Lo que otros dispositivos pueden alcanzar en esta máquina por la malla. Todo lo demás está bloqueado.",
+  "firewall.off": "El firewall de la malla no está activo: otros dispositivos pueden alcanzar todos los puertos de esta máquina. Instala iptables y ejecuta dm update.",
   "firewall.lans": "Redes de confianza",
   "firewall.no_lans": "Ninguna aún: las máquinas se alcanzan siempre por la malla.",
   "firewall.help": "Cambiar esto necesita root, así que se hace en una terminal: sudo devmesh-node mesh open tcp/8000",

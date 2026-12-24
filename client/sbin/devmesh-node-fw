@@ -50,12 +50,19 @@ fw_open_list() {
   return 0
 }
 
+# fw_state on|off — what "dm mesh" and the panel tell the user (they cannot read iptables).
+fw_state() {
+  install -d -m 0755 "$NODE_RUN" 2>/dev/null && printf '%s\n' "$1" >"$NODE_RUN/mesh-fw" 2>/dev/null || true
+}
+
 fw_up() {
   local iface=$1 entries entry proto ports
   entries=$(fw_open_list)
   for entry in $entries; do
     fw_valid_entry "$entry" || fw_die "invalid DM_MESH_OPEN entry '$entry'; firewall not changed"
   done
+  # "off" until the last rule is in: a failure half way is never reported as protected.
+  fw_state off
   command -v iptables >/dev/null || {
     echo "devmesh-node-fw: iptables not found; the mesh interface is left unfiltered" >&2
     return 0
@@ -74,6 +81,7 @@ fw_up() {
   iptables -A "$FW_CHAIN" -j DROP
   iptables -C INPUT -i "$iface" -j "$FW_CHAIN" 2>/dev/null || iptables -I INPUT 1 -i "$iface" -j "$FW_CHAIN"
   fw_docker "$iface" "$entries"
+  fw_state on
 }
 
 # fw_docker IFACE ENTRIES — mesh traffic to Docker-published ports. Only DM_MESH_OPEN ports, by
@@ -149,6 +157,7 @@ fw_lan() {
 
 fw_down() {
   local iface=$1
+  fw_state off
   command -v iptables >/dev/null || return 0
   while iptables -C INPUT -i "$iface" -j "$FW_CHAIN" 2>/dev/null; do
     iptables -D INPUT -i "$iface" -j "$FW_CHAIN"

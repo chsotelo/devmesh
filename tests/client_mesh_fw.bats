@@ -376,3 +376,39 @@ node() { DEVMESH_ALLOW_NONROOT=1 bash "$REPO/client/sbin/devmesh-node" "$@"; }
   [[ $output == *"sudo devmesh-node mesh close"* ]]
   [[ $output == *"dm port"* ]]
 }
+
+@test "node-fw: writes whether the firewall is in place; without iptables it says off" {
+  export NODE_RUN=$BATS_TEST_TMPDIR/run
+  fw up devmesh
+  [ "$(cat "$NODE_RUN/mesh-fw")" = on ]
+  fw down devmesh
+  [ "$(cat "$NODE_RUN/mesh-fw")" = off ]
+  fw up devmesh
+  # A PATH with everything the script needs but iptables.
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  for b in bash cat wc install; do ln -sf "$(command -v "$b")" "$BATS_TEST_TMPDIR/bin/$b"; done
+  run env PATH="$BATS_TEST_TMPDIR/bin" "$BASH" "$FW" up devmesh
+  [ "$status" -eq 0 ]
+  [ "$(cat "$NODE_RUN/mesh-fw")" = off ]
+}
+
+@test "dm mesh: says so when the firewall is not in place" {
+  setup_client
+  dm_platform() { printf 'linux\n'; }
+  DM_RUN=$BATS_TEST_TMPDIR/none run dm_mesh
+  [[ $output == *"NOT active"* && $output != *"every other port is blocked"* ]]
+  printf 'on\n' >"$BATS_TEST_TMPDIR/mesh-fw"
+  DM_RUN=$BATS_TEST_TMPDIR run dm_mesh
+  [[ $output == *"every other port is blocked"* && $output != *"NOT active"* ]]
+}
+
+@test "bootstrap: iptables is installed only where it is missing" {
+  source "$REPO/client/lib/bootstrap_common.sh"
+  DM_DIST_DIR=$REPO/client source "$REPO/client/lib/bootstrap_linux.sh"
+  apt-get() { printf 'apt %s\n' "$*"; }
+  run linux_pkg_install
+  [[ $output != *iptables* ]]
+  command() { [[ $* == "-v iptables" ]] && return 1; builtin command "$@"; }
+  run linux_pkg_install
+  [[ $output == *"curl iptables"* ]]
+}

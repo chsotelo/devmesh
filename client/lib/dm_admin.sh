@@ -159,12 +159,24 @@ dm_auto_update() {
   DM_UPDATED=1 exec "$BASH" "$DM_SELF" "$@"
 }
 
+# dm_mesh_fw — on | off: whether the firewall of this machine's mesh interface is in place, as
+# devmesh-node-fw left it written. Anything else, a missing file included, counts as off.
+dm_mesh_fw() {
+  if [[ $(head -n1 "${DM_RUN:-/run/devmesh}/mesh-fw" 2>/dev/null) == on ]]; then printf 'on\n'; else printf 'off\n'; fi
+}
+
 # dm mesh: what other devices can reach on this machine through the mesh. Changing it needs
 # root, so the exact sudo command is printed instead of asking for a password here.
 dm_mesh() {
   [[ $(dm_platform) == linux ]] || dm_die "the mesh firewall exists on Linux machines only (macOS and Termux have none)"
   local entry
-  printf 'Open on the mesh (every other port is blocked):\n'
+  if [[ $(dm_mesh_fw) == on ]]; then
+    printf 'Open on the mesh (every other port is blocked):\n'
+  else
+    printf '\033[31mThe mesh firewall is NOT active: every port of this machine is reachable from the mesh.\033[0m\n'
+    printf 'Install iptables, then:  sudo systemctl restart wg-quick@%s   (or: dm update)\n\n' "${DM_WG_IFACE:-devmesh}"
+    printf 'Meant to be open on the mesh:\n'
+  fi
   printf '  ssh      tcp/22\n  mosh     udp/60000-61000\n  ping\n'
   # shellcheck disable=SC2086 # the list is space-separated
   for entry in ${DM_MESH_OPEN:-}; do
@@ -224,6 +236,8 @@ dm add <name>           one join line for any device (copied + QR); [--lan home]
 dm devices | rm         list / revoke devices (via the hub); rm also revokes Herdr keys
 dm approve [name]       list / approve devices waiting for approval (approver devices only)
 dm trust init|pin|status  signed keys: sign existing devices (owner) | trust the approvers | show
+dm trust rekey          owner: sign with a key of its own, protected by a passphrase
+dm peers [on|off]       may the other machines log in to this one (off: only phones/tablets)
 dm refresh | update     pull device list and ssh config | update this client
 dm repoint <ip|host>    follow the hub to a new address (after "make restore"); checks its host key
 dm notify on|off|status push to the phone when Claude needs you on this machine (opt-in)

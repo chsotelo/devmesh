@@ -12,7 +12,7 @@ setup() {
   source "$REPO/client/lib/bootstrap_common.sh"
   K=$BATS_TEST_TMPDIR/keys
   mkdir -p "$K"
-  export STUB_ADMIN_CMD="bash '$REPO/server/sbin/devmesh' _ssh tablet"
+  export STUB_ADMIN_CMD="admin_as tablet"
   export DM_TEST=1
 }
 
@@ -47,7 +47,7 @@ enroll_owner() {
 
 reg() { awk -F'\t' -v n="$1" -v c="$2" '$1 == n {print $c}' "$DEVMESH_ETC/registry.tsv"; }
 sig_col() { reg "$1" 16; }
-admin() { SSH_ORIGINAL_COMMAND=$1 devmesh _ssh "${2:-tablet}"; }
+admin() { SSH_ORIGINAL_COMMAND=$1 admin_as "${2:-tablet}"; }
 
 # sign KEYFILE KIND NAME PUBKEY
 sign() { tr_sign "$1" "$(tr_msg "$2" "$3" "$4")"; }
@@ -1382,4 +1382,246 @@ $(min_cfg hub.example.test)"
   ssh() { [[ $* == *"hub-admin approve"* ]] && { cat >/dev/null; return 0; }; command ssh "$@"; }
   dm_approve_send "$row" 0
   [ ! -s "$(dm_approved_log)" ]
+}
+
+# --- dm trust rekey: the owner signs with a key of its own ------------------------------------
+# The passphrase is typed for the test by an askpass helper.
+passphrase() {
+  printf '#!/bin/sh\necho "%s"\n' "${1-correct horse}" >"$BATS_TEST_TMPDIR/askpass"
+  chmod +x "$BATS_TEST_TMPDIR/askpass"
+  export SSH_ASKPASS="$BATS_TEST_TMPDIR/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=:0
+}
+
+approve_dev() { dm_approve "$1" --yes >/dev/null 2>&1; } # as the owner, unlocked key
+
+# rekeyed: owner tablet, approved lap (machine) and ph (phone), then "dm trust rekey".
+rekeyed() {
+  enroll_owner
+  enroll_dev lap machine
+  enroll_dev ph phone
+  approve_dev lap
+  approve_dev ph
+  cp "$(dm_allowed_signers)" "$BATS_TEST_TMPDIR/allowed-before"
+  cp "$HOME/.ssh/id_devmesh" "$K/old"
+  cp "$HOME/.ssh/id_devmesh.pub" "$K/old.pub"
+  passphrase
+  run dm_trust_rekey
+  [ "$status" -eq 0 ] || {
+    printf '%s\n' "$output"
+    return 1
+  }
+  SIGN=$HOME/.ssh/id_devmesh_sign
+}
+
+@test "rekey: a new passphrase-protected signing key and a new login key; the old key is revoked" {
+  rekeyed
+  [ -e "$SIGN" ] && [ ! -e "$SIGN.next" ] && [ ! -e "$HOME/.ssh/id_devmesh.next" ]
+  tr_key_locked "$SIGN"
+  ! tr_key_locked "$HOME/.ssh/id_devmesh"
+  [ "$(pubof "$HOME/.ssh/id_devmesh")" != "$(pubof "$K/old")" ]
+  [ "$(reg tablet 10)" = "$(pubof "$HOME/.ssh/id_devmesh")" ]
+  grep -q "^tablet"$'\t'"$(pubof "$K/old")"$'\t' "$DEVMESH_ETC/revoked.tsv"
+  ! grep -qF "$(pubof "$K/old")" "$DEVMESH_ETC/signers.tsv" "$DEVMESH_ETC/ssh/dmadmin.keys" "$DEVMESH_ETC/clients.pub"
+  [ -z "$(ls -d "$DEVMESH_ETC"/.rekey.* 2>/dev/null)" ]
+  # No agent is left behind with the key.
+  [ -z "$(ls -d "${TMPDIR:-/tmp}"/dm.??????/s 2>/dev/null)" ]
+}
+
+@test "rekey: a device that trusted the old key follows to the new one and keeps every approval" {
+  rekeyed
+  AL=$BATS_TEST_TMPDIR/allowed-before
+  out=$(tr_process_bundle "$AL" "$DEVMESH_ETC/clients.bundle" 1 2>/dev/null)
+  [ "$(cat "$AL")" = "$(tr_allowed_line tablet "$(pubof "$SIGN")")" ]
+  [[ $out == *"client lap $(pubof "$K/lap-client")"* && $out == *"host lap $(pubof "$K/lap-host")"* ]]
+  [[ $out == *"client ph $(pubof "$K/ph-client")"* && $out == *"client tablet $(pubof "$HOME/.ssh/id_devmesh")"* ]]
+  [[ $out != *"$(pubof "$K/old")"* ]]
+  # What a thief signs with a copy of the old key is worth nothing.
+  ! tr_verify "$AL" "$(sign "$K/old" client evil "$(pubof "$K/old")")" "$(tr_msg client evil "$(pubof "$K/old")")"
+}
+
+@test "rekey: a device that joins afterwards takes the new signing key as its root" {
+  rekeyed
+  devmesh signers | tr '\t' ' ' >"$BATS_TEST_TMPDIR/sg"
+  tr_import_signers "$BATS_TEST_TMPDIR/sg" "$BATS_TEST_TMPDIR/joined"
+  [ "$(cat "$BATS_TEST_TMPDIR/joined")" = "$(tr_allowed_line tablet "$(pubof "$SIGN")")" ]
+  out=$(tr_process_bundle "$BATS_TEST_TMPDIR/joined" "$DEVMESH_ETC/clients.bundle" 1 2>/dev/null)
+  [[ $out == *"client lap "* && $out == *"client tablet "* ]]
+}
+
+@test "rekey: machines install the new login key, never the signing key" {
+  rekeyed
+  node_env
+  cp "$BATS_TEST_TMPDIR/allowed-before" "$NODE_ETC/allowed_signers"
+  cp "$DEVMESH_ETC/clients.bundle" "$STUB_SSH_DIR/tunnel@hub.example.test/keys2_$VER"
+  run bash "$REPO/client/sbin/devmesh-node" keys-sync
+  [ "$status" -eq 0 ]
+  grep -qxF "$(pubof "$HOME/.ssh/id_devmesh") devmesh:tablet" "$NODE_ETC/clients.pub"
+  ! grep -qF "$(pubof "$SIGN")" "$NODE_ETC/clients.pub"
+  ! grep -qF "$(pubof "$K/old")" "$NODE_ETC/clients.pub"
+}
+
+@test "rekey: approving and removing work afterwards, and ask for the passphrase" {
+  rekeyed
+  enroll_dev pc2 machine
+  run dm_approve pc2 --yes
+  [ "$status" -eq 0 ]
+  [[ $(sig_col pc2) == *:* ]]
+  enroll_dev pc3 machine
+  # Wrong once, then an empty answer: ssh-add asks again until it gets one or the other.
+  printf '#!/bin/sh\n[ -e "$0.asked" ] || echo wrong\n: >"$0.asked"\n' >"$SSH_ASKPASS"
+  run dm_approve pc3 --yes
+  [ "$status" -ne 0 ]
+  [ "$(sig_col pc3)" = "-" ]
+  passphrase
+  run dm_rm_device lap
+  [ "$status" -eq 0 ]
+  grep -qF "$(pubof "$K/lap-client")" "$DEVMESH_ETC/revoked.tsv"
+}
+
+@test "rekey: without a terminal the signing key is refused with a sentence, not a hang" {
+  rekeyed
+  enroll_dev pc2 machine
+  unset SSH_ASKPASS_REQUIRE SSH_ASKPASS
+  run python3 -c 'import os, subprocess, sys; os.setsid() if os.getpid() != os.getsid(0) else None; sys.exit(subprocess.run(sys.argv[1:], stdin=subprocess.DEVNULL, start_new_session=True).returncode)' \
+    "$BASH" -c "source '$REPO/client/lib/trust_common.sh'; tr_sign_unlock '$SIGN'"
+  [ "$status" -ne 0 ]
+  [[ $output == *"run this in a terminal"* ]]
+}
+
+@test "rekey: an empty passphrase, a second run and a non-owner change nothing" {
+  enroll_owner
+  before=$(cat "$DEVMESH_ETC/signers.tsv" "$DEVMESH_ETC/registry.tsv" "$HOME/.ssh/id_devmesh")
+  passphrase ""
+  run dm_trust_rekey
+  [ "$status" -ne 0 ]
+  [[ $output == *"needs a passphrase"* ]]
+  [ "$(cat "$DEVMESH_ETC/signers.tsv" "$DEVMESH_ETC/registry.tsv" "$HOME/.ssh/id_devmesh")" = "$before" ]
+  passphrase
+  run dm_trust_rekey
+  [ "$status" -eq 0 ]
+  run dm_trust_rekey
+  [ "$status" -ne 0 ]
+  [[ $output == *"already has a signing key"* ]]
+  enroll_dev lap machine
+  run admin rekey lap <<<"login x"
+  [ "$status" -ne 0 ]
+}
+
+@test "rekey: the hub refuses it when an approval would be lost, and keeps its files" {
+  enroll_owner
+  enroll_dev lap machine
+  approve_dev lap
+  passphrase
+  new_ssh_pub "$K/s" >/dev/null
+  new_ssh_pub "$K/l" >/dev/null
+  before=$(cat "$DEVMESH_ETC/signers.tsv" "$DEVMESH_ETC/registry.tsv" "$DEVMESH_ETC/clients.bundle")
+  payload=$(dm_rekey_payload "$HOME/.ssh/id_devmesh" "$(pubof "$HOME/.ssh/id_devmesh")" "$K/s" "$(pubof "$K/s")" "$(pubof "$K/l")" "")
+  run admin rekey <<<"$payload"
+  [ "$status" -ne 0 ]
+  [[ $output == *"of lap was not signed again"* ]]
+  [ "$(cat "$DEVMESH_ETC/signers.tsv" "$DEVMESH_ETC/registry.tsv" "$DEVMESH_ETC/clients.bundle")" = "$before" ]
+}
+
+@test "rekey: cut short after the hub took it, a rerun finishes it" {
+  rekeyed
+  # As if the device had died before moving the files.
+  mv "$SIGN" "$SIGN.next"
+  mv "$SIGN.pub" "$SIGN.next.pub"
+  mv "$HOME/.ssh/id_devmesh" "$HOME/.ssh/id_devmesh.next"
+  mv "$HOME/.ssh/id_devmesh.pub" "$HOME/.ssh/id_devmesh.next.pub"
+  cp "$K/old" "$HOME/.ssh/id_devmesh"
+  cp "$K/old.pub" "$HOME/.ssh/id_devmesh.pub"
+  run dm_trust_rekey
+  [ "$status" -eq 0 ]
+  [ -e "$SIGN" ] && [ "$(pubof "$HOME/.ssh/id_devmesh")" = "$(reg tablet 10)" ]
+}
+
+# --- peers: other machines out ------------------------------------------------------------------
+@test "peers off: no key of a machine is installed; phones and the owner still get in" {
+  enroll_owner
+  enroll_dev lap machine
+  enroll_dev ph phone
+  approve_dev lap
+  approve_dev ph
+  node_env
+  cp "$(dm_allowed_signers)" "$NODE_ETC/allowed_signers"
+  cp "$DEVMESH_ETC/clients.bundle" "$STUB_SSH_DIR/tunnel@hub.example.test/keys2_$VER"
+  run bash "$REPO/client/sbin/devmesh-node" peers off
+  [ "$status" -eq 0 ]
+  grep -qx 'DM_PEERS=off' "$NODE_ETC/node.conf"
+  ! grep -q 'devmesh:lap' "$NODE_ETC/clients.pub"
+  grep -q 'devmesh:ph' "$NODE_ETC/clients.pub"
+  grep -q 'devmesh:tablet' "$NODE_ETC/clients.pub"
+  run bash "$REPO/client/sbin/devmesh-node" peers on
+  grep -q 'devmesh:lap' "$NODE_ETC/clients.pub"
+}
+
+@test "peers off: with machines only, the list becomes empty instead of keeping the old keys" {
+  mk_approvers
+  k=$(pubof "$K/newc")
+  node_env
+  cp "$AL" "$NODE_ETC/allowed_signers"
+  {
+    printf 'client lap %s %s\nhost lap %s %s\n' "$k" "$(sign "$K/a/k" client lap "$k")" "$(new_ssh_pub "$K/h")" "$(sign "$K/a/k" host lap "$(pubof "$K/h")")"
+  } >"$STUB_SSH_DIR/tunnel@hub.example.test/keys2_$VER"
+  printf '%s devmesh:lap\n' "$k" >"$NODE_ETC/clients.pub"
+  run bash "$REPO/client/sbin/devmesh-node" peers off
+  [ "$status" -eq 0 ]
+  [ ! -s "$NODE_ETC/clients.pub" ]
+}
+
+@test "peers off is refused in open mode" {
+  node_env open
+  run bash "$REPO/client/sbin/devmesh-node" peers off
+  [ "$status" -ne 0 ]
+  [[ $output == *"signed mode"* ]]
+}
+
+# --- a removed machine: host key too, and no way back through an open connection ------------------
+@test "dm rm: the host key is revoked with the client key; its old signature is dropped" {
+  enroll_owner
+  enroll_dev lap machine
+  approve_dev lap
+  oldhost=$(grep '^host lap ' "$DEVMESH_ETC/clients.bundle")
+  run dm_rm_device lap
+  [ "$status" -eq 0 ]
+  grep -qF "$(pubof "$K/lap-host")" "$DEVMESH_ETC/revoked.tsv"
+  # The hub replays the old host signature next to a new machine with the same name.
+  { cat "$DEVMESH_ETC/clients.bundle"; printf '%s\n' "$oldhost"; } >"$BATS_TEST_TMPDIR/b"
+  out=$(tr_process_bundle "$(dm_allowed_signers)" "$BATS_TEST_TMPDIR/b" 1 2>/dev/null)
+  [[ $out != *"host lap"* ]]
+}
+
+@test "enroll: a revoked key is refused and the code is not spent" {
+  enroll_owner
+  enroll_dev lap machine
+  approve_dev lap
+  dm_rm_device lap >/dev/null 2>&1
+  devmesh invite lap >/dev/null
+  code=$(invite_code)
+  again() { printf 'kind machine\nwg %s\nclient %s\ntunnel %s\nhost %s\nuser dev\n' "$(new_wg_pub)" "$1" "$(pubof "$K/lap-tunnel")" "$2"; }
+  run devmesh _enroll "$code" < <(again "$(pubof "$K/lap-client")" "$(new_ssh_pub "$K/h2")")
+  [ "$status" -ne 0 ]
+  [[ $output == *"client key was revoked"* ]]
+  run devmesh _enroll "$code" < <(again "$(new_ssh_pub "$K/c2")" "$(pubof "$K/lap-host")")
+  [ "$status" -ne 0 ]
+  [[ $output == *"host key was revoked"* ]]
+  run devmesh _enroll "$code" < <(again "$(pubof "$K/c2")" "$(pubof "$K/h2")")
+  [ "$status" -eq 0 ]
+}
+
+@test "admin: a connection opened with a removed device's key does not become the new device of that name" {
+  enroll_owner
+  enroll_dev lap machine
+  oldkey=$(reg lap 10)
+  devmesh remove lap --confirm lap >/dev/null
+  enroll_dev2() { rm -f "$K"/lap-*; enroll_dev lap machine; }
+  enroll_dev2
+  SSH_ORIGINAL_COMMAND=hosts run devmesh _ssh lap "${oldkey#* }"
+  [ "$status" -ne 0 ]
+  [[ $output == *"no longer the one of lap"* ]]
+  SSH_ORIGINAL_COMMAND=hosts run devmesh _ssh lap
+  [ "$status" -ne 0 ]
+  run admin hosts lap
+  [ "$status" -eq 0 ]
 }

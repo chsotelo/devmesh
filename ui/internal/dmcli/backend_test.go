@@ -295,3 +295,13 @@ func TestSendFiles(t *testing.T) {
 		t.Error("a folder that is not a plain path was accepted")
 	}
 }
+
+func TestFirewallSaysWhetherItIsActive(t *testing.T) {
+	for answer, want := range map[string]bool{"mesh\\t1\\ton": true, "mesh\\t1\\toff": false, "mesh\\t1": false} {
+		b, _ := backend(t, "printf '"+answer+"\\nopen\\ttcp/22\\tssh\\n'")
+		fw, err := b.Firewall(context.Background())
+		if err != nil || !fw.Supported || fw.Active != want || len(fw.Open) != 1 {
+			t.Errorf("%q: got %+v, %v; want active=%t", answer, fw, err, want)
+		}
+	}
+}

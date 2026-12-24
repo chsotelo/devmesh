@@ -7,6 +7,41 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-23
+
+### Security
+
+- **The owner signs with a key of its own (`dm trust rekey`).** Approvals and client bundles were
+  signed with the same passphrase-less key the owner logs in with, so a shell on that device was
+  enough to copy it and approve anything. `rekey` makes a signing key protected by a passphrase,
+  signs everything again with it, replaces the login key and revokes the old one. Run it once on
+  the owner device; `dm trust status` warns until then. Approving and removing then ask for the
+  passphrase, in a terminal.
+- **`dm peers off`** keeps the other machines of the mesh from logging in to this one; phones and
+  tablets still can. A compromised machine could log in to every other one.
+- Removing a machine revokes its host key too. Its old host signature could be used, by a
+  compromised hub, under a name that was given again. A removed device needs new keys to come
+  back: the hub refuses the revoked ones without spending the code.
+- A connection to the hub's admin channel is tied to the key that opened it. One left open by a
+  removed device acted as the next device given the same name.
+- The hub filters what reaches Macs, phones and tablets (ping, 22, 8022 and `HUB_DEVICE_PORTS`),
+  and cuts off devices waiting for approval. **A service of a Mac that others reach directly
+  through the mesh needs its port in `HUB_DEVICE_PORTS`** (or `dm port`).
+- The join installs iptables where it is missing, and `dm mesh` and the panel say when the mesh
+  firewall is not active. Before, they said every other port was blocked.
+- A hub without Docker no longer forwards mesh traffic to its other networks.
+- Releases are built with a supported Go, and the workflows pin every action to a commit.
+
+### Fixed
+
+- `dm rm` stopped without a word on an approver that had never approved a device itself.
+- Updating a Linux machine printed a tar warning for every file of a bundle made on a Mac.
+
+### Upgrading
+
+- A device with a connection to the hub open while the hub is updated gets "this connection's key
+  is no longer the one of…" until it closes (two minutes idle), or `ssh -O exit hub-admin`.
+
 ## [0.16.3] - 2026-12-09
 
 ### Security

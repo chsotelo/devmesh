@@ -27,7 +27,7 @@ cmd_remove() {
   done < <(invite_codes)
 
   if signer_is "$name"; then
-    [[ $(signers_rows | grep -c .) -gt 1 ]] || die "refusing: $name is the last approver"
+    [[ $(signers_count) -gt 1 ]] || die "refusing: $name is the last approver"
     signers_rows | awk -F'\t' -v n="$name" '$1 != n' | atomic_write "$DEVMESH_SIGNERS" 0644
   fi
   ip_retire "$(reg_field "$(reg_get "$name")" ip)"
@@ -37,6 +37,7 @@ cmd_remove() {
   # reconnect within seconds), and only then touch WireGuard, which may fail loudly.
   pkill -KILL -u tunnel 2>/dev/null || true
   wg_apply
+  fw_apply
   audit "removed $name"
   printf 'removed %s: WireGuard peer and tunnel access revoked now; machines drop its key within 1 min\n' "$name"
 }

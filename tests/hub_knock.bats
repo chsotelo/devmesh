@@ -12,7 +12,7 @@ setup() {
   SIG=$(printf 'A%.0s' {1..120})
 }
 
-admin() { SSH_ORIGINAL_COMMAND=$1 devmesh _ssh "${2:-tablet}"; }
+admin() { SSH_ORIGINAL_COMMAND=$1 admin_as "${2:-tablet}"; }
 
 # knock FROM TO [MESSAGE] — FROM leaves a knock on TO's door.
 knock() {

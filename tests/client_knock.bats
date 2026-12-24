@@ -28,7 +28,7 @@ teardown() {
 
 pubof() { awk '{print $1 " " $2}' "$1.pub"; }
 owner_sign() { tr_sign "$HOME/.ssh/id_devmesh" "$(tr_msg "$1" "$2" "$3")"; }
-admin() { SSH_ORIGINAL_COMMAND=$1 devmesh _ssh "${2:-tablet}"; }
+admin() { SSH_ORIGINAL_COMMAND=$1 admin_as "${2:-tablet}"; }
 
 enroll_dev() {
   local name=$1 kind=$2 code
@@ -51,7 +51,7 @@ approve_machine() {
 # · fon: an approved phone, the one whose door is knocked on.
 mesh() {
   local code t=$'\t'
-  export STUB_ADMIN_CMD="bash '$REPO/server/sbin/devmesh' _ssh tablet"
+  export STUB_ADMIN_CMD="admin_as tablet"
   devmesh invite tablet --phone --owner >/dev/null
   code=$(invite_code)
   printf 'kind phone\nwg %s\nclient %s\n' "$(new_wg_pub)" "$(new_ssh_pub "$HOME/.ssh/id_devmesh")" |
@@ -102,7 +102,7 @@ hub_lists() {
 
 @test "knock: a machine's signed knock is taken by the hub and reaches the phone" {
   mesh
-  export STUB_ADMIN_CMD="bash '$REPO/server/sbin/devmesh' _ssh lap"
+  export STUB_ADMIN_CMD="admin_as lap"
   as lap run dm_knock_send fon 20m "need the screenshots"
   [ "$status" -eq 0 ]
   run admin knocks fon

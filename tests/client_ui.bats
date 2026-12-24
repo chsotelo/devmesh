@@ -122,9 +122,12 @@ make_approver() {
 @test "_ui mesh: the firewall rules of a Linux machine, read only" {
   DM_MESH_OPEN="tcp/8000" DM_LAN_TRUST="192.168.1.0/24@aa:bb:cc:dd:ee:ff" run dm_ui_api mesh
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "mesh${T}1" ]
+  [ "${lines[0]}" = "mesh${T}1${T}off" ]
   [[ $output == *"open${T}tcp/8000${T}extra"* ]]
   [[ $output == *"lan${T}192.168.1.0/24${T}aa:bb:cc:dd:ee:ff"* ]]
+  printf 'on\n' >"$BATS_TEST_TMPDIR/mesh-fw"
+  DM_RUN=$BATS_TEST_TMPDIR run dm_ui_api mesh
+  [ "${lines[0]}" = "mesh${T}1${T}on" ]
   dm_platform() { printf 'macos\n'; }
   run dm_ui_api mesh
   [ "$output" = "mesh${T}0" ]

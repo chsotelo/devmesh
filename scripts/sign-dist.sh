@@ -8,9 +8,9 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 out=${1:?usage: sign-dist.sh OUTDIR}
-key=${DM_ID_KEY:-$HOME/.ssh/id_devmesh}
 # shellcheck source=../client/lib/trust_common.sh
 source "$root/client/lib/trust_common.sh"
+key=$(tr_sign_key_file)
 
 rm -rf "$out"
 mkdir -p "$out"
@@ -18,13 +18,15 @@ allowed=""
 for f in "${DM_ALLOWED_SIGNERS:-/nonexistent}" "$HOME/.config/devmesh/allowed_signers" /etc/devmesh/allowed_signers; do
   [[ -s $f ]] && allowed=$f && break
 done
-if [[ ! -r $key || -z $allowed ]] ||
+if [[ ! -r $key.pub || -z $allowed ]] ||
   ! awk '{print $3 " " $4}' "$allowed" | grep -qxF -- "$(awk '{print $1 " " $2}' "$key.pub")"; then
   echo "sign-dist: this machine is not an approver; the client bundle will be served unsigned" >&2
   exit 0
 fi
+tr_sign_unlock "$key"
 version=$(tr -d '[:space:]' <"$root/VERSION")
-COPYFILE_DISABLE=1 tar -C "$root" -czf "$out/dist.tgz" client VERSION
+# --no-xattrs: GNU tar warns once per file about the attributes macOS adds.
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$root" -czf "$out/dist.tgz" client VERSION
 sig=$(tr_sign "$key" "$(tr_msg bundle "$version" "$(tr_sha256 "$out/dist.tgz")")")
 [[ -n $sig ]] || {
   echo "sign-dist: signing failed" >&2

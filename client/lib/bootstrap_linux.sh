@@ -14,15 +14,19 @@ BS_RUN=${BS_RUN:-/run/devmesh}
 
 linux_pkg_install() {
   bs_log "installing packages"
+  # The mesh firewall needs iptables. Asked for only when missing: some systems have it under
+  # another package name (iptables-nft) that conflicts with this one.
+  local ipt=()
+  command -v iptables >/dev/null || ipt=(iptables)
   if command -v apt-get >/dev/null; then
     DEBIAN_FRONTEND=noninteractive apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wireguard-tools openssh-server mosh tmux fzf python3 iproute2 curl
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wireguard-tools openssh-server mosh tmux fzf python3 iproute2 curl "${ipt[@]}"
   elif command -v dnf >/dev/null; then
-    dnf install -y -q --setopt=install_weak_deps=False wireguard-tools openssh-server mosh tmux fzf python3 iproute curl
+    dnf install -y -q --setopt=install_weak_deps=False wireguard-tools openssh-server mosh tmux fzf python3 iproute curl "${ipt[@]}"
   elif command -v pacman >/dev/null; then
-    pacman -Sy --needed --noconfirm wireguard-tools openssh mosh tmux fzf python iproute2 curl
+    pacman -Sy --needed --noconfirm wireguard-tools openssh mosh tmux fzf python iproute2 curl "${ipt[@]}"
   elif command -v zypper >/dev/null; then
-    zypper -n install wireguard-tools openssh mosh tmux fzf python3 iproute2 curl
+    zypper -n install wireguard-tools openssh mosh tmux fzf python3 iproute2 curl "${ipt[@]}"
   else
     bs_die "unsupported package manager (need apt, dnf, pacman or zypper)"
   fi

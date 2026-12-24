@@ -249,6 +249,7 @@
   "update.last": "Updated by itself from %s to %s on %s.",
   "firewall.title": "Mesh firewall",
   "firewall.text": "What other devices can reach on this machine through the mesh. Everything else is blocked.",
+  "firewall.off": "The mesh firewall is not active: other devices can reach every port of this machine. Install iptables and run dm update.",
   "firewall.lans": "Trusted networks",
   "firewall.no_lans": "None yet: machines are always reached through the mesh.",
   "firewall.help": "Changing this needs root, so it is done in a terminal: sudo devmesh-node mesh open tcp/8000",

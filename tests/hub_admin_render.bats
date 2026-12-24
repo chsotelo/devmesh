@@ -9,7 +9,7 @@ setup() {
   enroll_phone tablet
 }
 
-admin() { SSH_ORIGINAL_COMMAND=$1 devmesh _ssh "${2:-tablet}"; }
+admin() { SSH_ORIGINAL_COMMAND=$1 admin_as "${2:-tablet}"; }
 
 @test "admin: allowed read commands work for an enrolled caller" {
   run admin "hosts"

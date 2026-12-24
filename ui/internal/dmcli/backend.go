@@ -354,7 +354,7 @@ func (b *Backend) Firewall(ctx context.Context) (mesh.Firewall, error) {
 	if !ok {
 		return mesh.Firewall{}, errAnswer
 	}
-	fw := mesh.Firewall{Supported: head[0] == "1"}
+	fw := mesh.Firewall{Supported: head[0] == "1", Active: len(head) > 1 && head[1] == "on"}
 	for _, f := range rowsOf(rows, "open", 2) {
 		if ruleRE.MatchString(f[0]) {
 			fw.Open = append(fw.Open, mesh.FirewallRule{Rule: f[0], Label: word(f[1])})

@@ -6,6 +6,7 @@
 #   hubwatch    alert via ntfy.sh when the hub itself is down (optional)
 #   update      install a newer client bundle signed by an approver (every 30 minutes)
 #   mesh        mesh firewall: status | open <tcp|udp>/<port[-port]> | close <...> (root)
+#   peers       may other machines log in here: status | on | off
 #   lan         direct ssh/mosh on trusted LANs: status | trust | forget | apply (root)
 set -euo pipefail
 
@@ -89,16 +90,17 @@ node_valid_keys() {
 # the local allowed_signers signed it (or is itself an approver); everything else is dropped
 # and logged. The result replaces the bundle file, ready for node_valid_keys.
 node_signed_keys() {
-  local bundle=$1 lib=${NODE_SHARE:-/usr/local/share/devmesh}/lib/trust_common.sh out rc=0 kind name key
+  local bundle=$1 lib=${NODE_SHARE:-/usr/local/share/devmesh}/lib/trust_common.sh out rc=0 name key no_machines=0
   [[ -r $lib ]] || node_die "signed mode needs $lib"
   # shellcheck source=/dev/null
   source "$lib"
   out=$(tr_process_bundle "$NODE_ETC/allowed_signers" "$bundle" 1) || rc=$?
   ((rc != 3)) || node_die "signed mode but no $NODE_ETC/allowed_signers (run: dm trust pin); keeping the current keys"
   ((rc == 0)) || node_die "hub returned an unparseable bundle; keeping the current keys"
-  while read -r kind name key; do
-    if [[ $kind == client || $kind == signer ]]; then printf '%s devmesh:%s\n' "$key" "$name"; fi
-  done <<<"$out" | awk '!seen[$0]++' >"$bundle"
+  [[ ${DM_PEERS:-on} != off ]] || no_machines=1
+  while read -r name key; do
+    printf '%s devmesh:%s\n' "$key" "$name"
+  done < <(tr_login_lines "$no_machines" <<<"$out") >"$bundle"
 }
 
 # One rule for every verifier (trust_common.sh tr_mode): signed when DM_TRUST=signed or an
@@ -133,7 +135,10 @@ node_keys_sync() {
   # "keys <version>" also reports the installed client version (shown by "devmesh ls").
   node_hub_ssh "$tmp" "$cmd" "$version" || node_die "cannot fetch keys from hub"
   [[ $cmd != keys2 ]] || node_signed_keys "$tmp"
-  node_valid_keys "$tmp" || node_die "hub returned an invalid key list; keeping the current one"
+  # With "peers off" and no phone or tablet approved, nobody logs in: an empty list is right.
+  if [[ $cmd == keys2 && ${DM_PEERS:-on} == off && ! -s $tmp ]]; then :; else
+    node_valid_keys "$tmp" || node_die "hub returned an invalid key list; keeping the current one"
+  fi
   cmp -s "$tmp" "$target" && return 0
   chmod 0644 "$tmp"
   mv -f "$tmp" "$target"
@@ -237,6 +242,33 @@ node_mesh() {
     NODE_ETC=$NODE_ETC bash "$fw" up "$DM_WG_IFACE"
   fi
   node_mesh status
+}
+
+# --- Peers: may the other machines of the mesh log in here ------------------------------
+# devmesh-node peers status|on|off (DM_PEERS in node.conf). "off" keeps phones and tablets, and
+# leaves out every key of a machine, so one compromised machine does not lead to this one.
+node_peers() {
+  local sub=${1:-status} conf="$NODE_ETC/node.conf" tmp
+  case $sub in
+    status)
+      printf 'other machines may log in here: %s\n' "$([[ ${DM_PEERS:-on} == off ]] && printf no || printf yes)"
+      return 0
+      ;;
+    on | off) ;;
+    *) node_die "usage: devmesh-node peers status|on|off" ;;
+  esac
+  [[ -w $conf ]] || node_die "peers $sub needs root (use sudo)"
+  if [[ $sub == off && $(node_trust_mode) != signed ]]; then
+    node_die "peers off needs signed mode (dm trust status): the hub alone cannot say what is a machine"
+  fi
+  tmp=$(mktemp "$conf.XXXXXX")
+  grep -v '^DM_PEERS=' "$conf" >"$tmp" || true
+  printf 'DM_PEERS=%s\n' "$sub" >>"$tmp"
+  chmod 0644 "$tmp"
+  mv -f "$tmp" "$conf"
+  DM_PEERS=$sub
+  node_peers status
+  node_keys_sync
 }
 
 # --- Path L: trusted LANs ----------------------------------------------------------------
@@ -414,9 +446,9 @@ node_update() {
 
 node_main() {
   case ${1:-} in
-    tunnel | keys-sync | reresolve | hubwatch | mesh | lan | update) node_load ;;
+    tunnel | keys-sync | reresolve | hubwatch | mesh | lan | peers | update) node_load ;;
     *)
-      echo "usage: devmesh-node tunnel|keys-sync|reresolve|hubwatch|mesh|lan|update" >&2
+      echo "usage: devmesh-node tunnel|keys-sync|reresolve|hubwatch|mesh|lan|peers|update" >&2
       exit 2
       ;;
   esac
@@ -428,6 +460,7 @@ node_main() {
     update) node_update ;;
     mesh) shift && node_mesh "$@" ;;
     lan) shift && node_lan "$@" ;;
+    peers) shift && node_peers "$@" ;;
   esac
 }
 

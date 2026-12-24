@@ -100,7 +100,7 @@ enroll() {
 
 # ---------------------------------------------------------------------------------
 say "containers and hub"
-docker network create "$NET" >/dev/null
+docker network create ${IT_SUBNET:+--subnet "$IT_SUBNET"} "$NET" >/dev/null
 start_host dm-thub devmesh-it:20.04 "$HUB_HOST"
 start_host dm-tlap devmesh-it:24.04
 start_host dm-tpc2 devmesh-it:22.04
@@ -174,6 +174,34 @@ check "after the hub re-renders, the approved host key is back" xu dm-tpc2 "dm r
 
 say "signed client bundle (OSS-21)"
 check_not "dm update refuses an unsigned bundle in signed mode" xu dm-tpc2 "dm update"
+
+say "pending devices are cut off by the hub; real iptables order"
+check "the filter sits before the accept" bash -c \
+  "docker exec dm-thub iptables -S FORWARD | grep -- '-i devmesh' | tr '\n' '|' | grep -q -- '! -o devmesh -j DROP|.*DEVMESH-HUB-FWD|.*-o devmesh -j ACCEPT|'"
+check "lap reports its mesh firewall as active" x dm-tlap grep -qx on /run/devmesh/mesh-fw
+
+say "rekey: the owner signs with a key of its own"
+old=$(x dm-tpc2 awk '{print $2}' /home/dev/.ssh/id_devmesh.pub)
+x dm-tpc2 cp /home/dev/.ssh/id_devmesh /root/stolen
+x -u dev dm-tpc2 bash -c 'printf "#!/bin/sh\necho correct horse\n" >~/askpass; chmod +x ~/askpass'
+ASK='export SSH_ASKPASS=$HOME/askpass SSH_ASKPASS_REQUIRE=force DISPLAY=:0;'
+check "dm trust rekey" xu dm-tpc2 "$ASK dm trust rekey"
+check "the signing key has a passphrase and the hub lists it" bash -c \
+  "! docker exec dm-tpc2 ssh-keygen -y -P '' -f /home/dev/.ssh/id_devmesh_sign && docker exec dm-thub devmesh signers | grep -qF \"\$(docker exec dm-tpc2 awk '{print \$2}' /home/dev/.ssh/id_devmesh_sign.pub)\""
+check_not "a copy of the old key no longer opens the hub" x dm-tpc2 ssh -i /root/stolen -o IdentitiesOnly=yes -o BatchMode=yes \
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 2222 "dmadmin@$HUB_HOST" ls
+x dm-tpc2 systemctl start devmesh-keys.service || true
+x dm-tlap systemctl start devmesh-keys.service || true
+check_not "lap dropped the old key" x dm-tlap grep -qF "$old" /etc/devmesh/clients.pub
+check "pc2 still gets into lap, with its new key" xu dm-tpc2 "dm refresh && ssh -o BatchMode=yes -o ConnectTimeout=6 lap hostname"
+check "lap still gets into pc2" xu dm-tlap "dm refresh && ssh -o BatchMode=yes -o ConnectTimeout=6 pc2 hostname"
+
+say "peers off, and removing a machine"
+check "pc2 closes to other machines" x dm-tpc2 devmesh-node peers off
+check_not "lap no longer gets into pc2" xu dm-tlap "ssh -o ControlPath=none -o BatchMode=yes -o ConnectTimeout=6 pc2 true"
+check "pc2 removes lap (passphrase, client and host key revoked)" xu dm-tpc2 \
+  "$ASK source /usr/local/share/devmesh/lib/dm_core.sh; for l in admin trust rekey herdr door power; do source /usr/local/share/devmesh/lib/dm_\$l.sh; done; dm_load_conf; dm_rm_device lap"
+check "two revocations for lap" bash -c "[ \$(docker exec dm-thub grep -c '^lap' /etc/devmesh/revoked.tsv) = 2 ]"
 
 # ---------------------------------------------------------------------------------
 printf '\n\033[1m%d passed, %d failed\033[0m (log: %s)\n' "$PASS" "$FAIL" "$LOG"

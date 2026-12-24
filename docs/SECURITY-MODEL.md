@@ -20,6 +20,14 @@ Approvers are devices of yours (the first one joins with `devmesh invite <name> 
 | `devmesh-revoke-v1 <name> <key>` | a key is revoked |
 | `devmesh-epoch-v1 <serial> <sha256>` | the revocation set at serial N |
 
+An approver signs with a key of its own, `~/.ssh/id_devmesh_sign`, made by `dm trust rekey` on the
+owner device: protected by a passphrase, asked on every approval, removal and release, and never
+accepted as a login. The login key (`~/.ssh/id_devmesh`) has no passphrase, because programs use it
+all day. Until `rekey` runs, the owner signs with its login key and `dm trust status` warns about
+it. `rekey` signs everything again with the new key, replaces the login key too and revokes the old
+one, so copies of it are worth nothing. Another approver (`dm approve --signer`) still signs with
+its login key: prefer a single approver.
+
 Each device verifies against its local `allowed_signers` (`ssh-keygen -Y verify`); the hub only stores and repeats signatures. Machines install only verified client keys (`devmesh-node`, every minute); `dm refresh` builds `known_hosts` only from signed host keys; `dm update` installs only a signed bundle that is not older than the installed one; unattended updates (`devmesh-node update` on machines every 30 minutes, `dm` on Macs and phones when it opens) run only in signed mode, with the same check, and the hub serves machines the signed bundle alone. Revocations are kept locally, so an old valid signature of a revoked key is never accepted again, and the signed epoch (serial + hash of the revocation set) makes a bundle that hides a revocation, or rolls back, get rejected. The hub's `ssh_config` and device list are unsigned but validated against the exact grammar the hub renders (no commands, aliases limited to known devices, trust options required).
 
 ## Attackers
@@ -30,15 +38,16 @@ Each device verifies against its local `allowed_signers` (`ssh-keygen -Y verify`
 | Stolen join line | Joins a device if used within 15 min (single use) | The device is **pending**: machines do not accept its key until an approver signs it, and the approver must type, for every key it signs, the last 16 characters of that key's fingerprint as printed on the new device: the client key, plus the host key for a machine (also for `--signer`). Until then it is a mesh peer that can only read (`ls`, `hosts`, `bundle`...) and remove itself: it cannot remove other devices, invite, or push notifications |
 | Root on the hub | Adds a key and enters machines; impersonates machines; ships code to every device | Cannot add access, impersonate a machine or ship code. Can cut the service, see metadata (names, IPs, who connects and when), refuse to publish approvals or revocations, and attack devices that have not joined yet (see below) |
 | Stolen phone or laptop | Enters machines until `dm rm` | Same until revoked. If it is an approver: revoke it from another approver (`dm rm`), which signs the revocation; machines drop the key and approver at the next sync |
-| Compromised machine | That machine and the projects on it; its mesh address could probe other machines, but they answer only SSH, mosh and ping (Linux) | Same |
+| Compromised machine | Its login key opens **every machine that lets other machines in** (the default), as that machine's user. On the owner device that includes its files, but not its signing key without the passphrase | Same, except that a machine with `dm peers off` lets no other machine in. Run it at least on the owner device |
 
 ## Residual risks
 
 - **Trust on first use at join.** The hub serves the join script, the first approver list and the current epoch. A hub compromised before a device joins can make that device trust the wrong approvers. Mitigation: at the end of the join the device prints its fingerprints; the approver types the last 16 characters of each key it signs (client, and host for machines), never shown by `dm approve`. `dm trust pin` asks for the last 16 characters of the owner's fingerprint read on the owner device (`dm trust status`): the root of trust is exactly that one confirmed key, and every other approver is accepted only through a valid signature chain from it (a second `owner` row is refused). Never copy these values from the hub.
 - **Open mode.** Devices without `allowed_signers` (not pinned, `DM_TRUST` not `signed`) behave as in 0.7: the hub controls their keys, host keys and updates. `dm trust pin` ends this, one device at a time.
 - **Metadata and availability.** The hub sees the topology and connection metadata and can drop service. Device names and IPs are not secret.
-- **Revocation freshness.** A device learns about a revocation when it syncs a bundle carrying the new epoch. Until then, or while the hub withholds the new bundle entirely, it keeps trusting the key. A device that has seen epoch N never accepts anything older, nor a serial more than 1000 ahead of the stored one.
-- **Approver compromise.** An approver key can approve anything until it is revoked by another approver. Keep approvers few and locked.
+- **Revocation freshness.** A device learns about a revocation when it syncs a bundle carrying the new epoch. Until then, or while the hub withholds the new bundle entirely, it keeps trusting the key. Removing a machine revokes its host key as well as its client key, so its old host signature cannot be used under a name that was given again. A removed device that comes back needs new keys: the hub refuses the revoked ones and says which to delete. A device that has seen epoch N never accepts anything older, nor a serial more than 1000 ahead of the stored one.
+- **Approver compromise.** An approver key can approve anything until it is revoked by another approver. Keep approvers few and locked. The passphrase protects the signing key against being copied; malware that stays on the owner device can still wait for the passphrase to be typed.
+- **`dm peers off` and the hub.** Which devices are machines is known from their signed host keys. A compromised hub that hides a machine's host key makes that machine look like a phone, so its key would be accepted again; the hub alone still gains nothing by it.
 - **Requirement.** Verifying devices need OpenSSH 8.1 or newer (`ssh-keygen -Y`): Ubuntu 20.04 and later, macOS 13 and later, current Termux.
 - **Not protected.** The operating system of each machine, and what any program, agent or terminal runs there.
 
@@ -60,7 +69,14 @@ its own ends at the hub itself: nothing crosses the mesh decrypted beyond the Wi
 terminates there. Apply a change with `devmesh-fw up devmesh` (idempotent, the tunnel stays up).
 The hub's `DOCKER-USER` rule, and Docker's `DOCKER-USER` drops what enters from the mesh and is
 routed anywhere else, so containers published on the VPS are not reachable through `10.73.0.1`.
-Forwarding between devices stays open on the hub: the filter is on each machine.
+Without Docker the same drop is set in `FORWARD`: a device never reaches other networks of the hub.
+
+Between devices the hub filters for those that cannot do it themselves (chain `DEVMESH-HUB-FWD`,
+rebuilt when a device joins, is approved or is removed). A device waiting for approval reaches no
+other device. A Mac, phone or tablet is reached only by ping, 22/tcp (Remote Login, where it is
+on), 8022/tcp (its door) and the ports in `HUB_DEVICE_PORTS` of `hub.conf` (same format as
+`HUB_OPEN_PORTS`). Linux machines filter for themselves. This filter lives on the hub, so root on
+the hub can lift it.
 
 ## Exposed ports (machines)
 
@@ -72,7 +88,10 @@ Forwarding between devices stays open on the hub: the filter is on each machine.
 | Mesh, Linux machine | ping | diagnosis |
 | Mesh, Linux machine | `DM_MESH_OPEN` | only what the owner opens with `sudo devmesh-node mesh open` |
 | Mesh, any other port | n/a | dropped by the chain `DEVMESH-IN` on the machine (installed by `PostUp` of the WireGuard interface), so a service on `0.0.0.0` is not reachable by other devices or by the hub. Ports Docker publishes never reach `INPUT` (Docker DNATs them to the container): the chain `DEVMESH-FWD`, hooked from `DOCKER-USER`, applies the same allowlist to them |
-| macOS, Android/Termux | n/a | no mesh firewall (no `pf` / no root); macOS sshd listens on `127.0.0.1` only |
+| macOS, Android/Termux | n/a | no mesh firewall of their own (no `pf` / no root): the hub filters what reaches them (above); macOS sshd listens on `127.0.0.1` only |
+
+The machine's firewall needs iptables, which the join installs when missing. If it is not in place,
+`dm mesh` and the panel say so instead of listing the ports as filtered.
 
 Path L (same LAN) changes where the connection goes, not what it trusts: the client only uses
 an address the machine itself reported over path A/B while on a trusted LAN, private and

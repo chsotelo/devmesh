@@ -208,7 +208,10 @@ bs_fp() { ssh-keygen -lf "$1" | awk '{print $2}'; }
 
 # bs_approve_hint CLIENT_PUB [HOST_PUB] — what to compare when an approver asks about this device.
 bs_approve_hint() {
-  [[ ${DM_OWNER:-0} != 1 ]] || return 0
+  if [[ ${DM_OWNER:-0} == 1 ]]; then
+    printf 'This device approves the others. Give it a signing key of its own: dm trust rekey\n'
+    return 0
+  fi
   [[ ${DM_TRUST_MODE:-open} == signed ]] || return 0
   printf 'Approve on an approver device: dm approve %s  (check: client %s%s)\n' "$DM_NAME" "$(bs_fp "$1")" \
     "${2:+, host $(bs_fp "$2")}"
@@ -239,6 +242,8 @@ EOF
   [[ -z ${DM_MESH_OPEN:-} ]] || printf 'DM_MESH_OPEN="%s"\n' "$DM_MESH_OPEN"
   # LANs whose devices reach ssh/mosh directly, "<cidr>@<router MAC>" ("devmesh-node lan trust").
   [[ -z ${DM_LAN_TRUST:-} ]] || printf 'DM_LAN_TRUST="%s"\n' "$DM_LAN_TRUST"
+  # "devmesh-node peers off": other machines may not log in here.
+  [[ ${DM_PEERS:-} != off ]] || printf 'DM_PEERS=off\n'
   return 0
 }
 
@@ -256,5 +261,7 @@ bs_already_enrolled() {
   [[ $DM_MESH_OPEN =~ ^[a-z0-9/\ -]*$ ]] || DM_MESH_OPEN=""
   DM_LAN_TRUST=$(sed -n 's/^DM_LAN_TRUST="\(.*\)"$/\1/p' "$conf")
   [[ $DM_LAN_TRUST =~ ^[0-9a-f./@:\ ]*$ ]] || DM_LAN_TRUST=""
-  export DM_PORT DM_COLOR DM_MESH_OPEN DM_LAN_TRUST
+  DM_PEERS=$(sed -n 's/^DM_PEERS=//p' "$conf")
+  [[ $DM_PEERS =~ ^(on|off)$ ]] || DM_PEERS=""
+  export DM_PORT DM_COLOR DM_MESH_OPEN DM_LAN_TRUST DM_PEERS
 }

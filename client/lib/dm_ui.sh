@@ -264,14 +264,14 @@ dm_ui_forward_stop() {
   dm_ui_row ok forward stop
 }
 
-# mesh: supported(0|1)   open: rule label   lan: cidr router   (the mesh firewall, read only)
+# mesh: supported(0|1) firewall(on|off)   open: rule label   lan: cidr router   (the mesh firewall, read only)
 dm_ui_mesh() {
   local entry
   if [[ $(dm_platform) != linux ]]; then
     dm_ui_row mesh 0
     return 0
   fi
-  dm_ui_row mesh 1
+  dm_ui_row mesh 1 "$(dm_mesh_fw)"
   dm_ui_row open tcp/22 ssh
   dm_ui_row open udp/60000-61000 mosh
   dm_ui_row open icmp ping

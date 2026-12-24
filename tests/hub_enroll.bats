@@ -39,7 +39,7 @@ setup() { setup_hub; }
   ! grep -q 'devmesh-enroll' "$DEVMESH_ETC/ssh/enroll.keys"
   grep -q 'AllowedIPs = 10.73.0.2/32' "$DEVMESH_WG_DIR/devmesh.conf"
   grep -q 'permitlisten="localhost:2202",permitopen="localhost:1",command="/usr/local/sbin/devmesh-keys-out lap"' "$DEVMESH_ETC/ssh/tunnel.keys"
-  grep -q 'command="sudo -n /usr/local/sbin/devmesh _ssh lap"' "$DEVMESH_ETC/ssh/dmadmin.keys"
+  grep -q 'command="sudo -n /usr/local/sbin/devmesh _ssh lap AAAA' "$DEVMESH_ETC/ssh/dmadmin.keys"
   grep -q 'devmesh:lap$' "$DEVMESH_ETC/clients.pub"
 }
 

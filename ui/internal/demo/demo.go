@@ -381,6 +381,7 @@ func (b *Backend) Firewall(context.Context) (mesh.Firewall, error) {
 	}
 	return mesh.Firewall{
 		Supported: true,
+		Active:    true,
 		Open: []mesh.FirewallRule{{Rule: "tcp/22", Label: "ssh"}, {Rule: "udp/60000-61000", Label: "mosh"},
 			{Rule: "icmp", Label: "ping"}, {Rule: "tcp/8000", Label: "extra"}},
 		LANs: []mesh.TrustedLAN{{CIDR: "192.168.1.0/24", Router: "02:00:00:00:00:01"}},

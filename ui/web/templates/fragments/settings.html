@@ -82,7 +82,11 @@
 <section class="section" aria-labelledby="settings-firewall">
   <header class="section__head"><h2 class="section__title" id="settings-firewall">{{.T "firewall.title"}}</h2></header>
   <div class="card card--pad stack">
+    {{if .Firewall.Active}}
     <p class="card__text">{{.T "firewall.text"}}</p>
+    {{else}}
+    <p class="notice notice--danger"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>{{.T "firewall.off"}}</span></p>
+    {{end}}
     <ul class="tags">
       {{range .Firewall.Open}}<li class="tag tag--plain"><code>{{.Rule}}</code>{{if .Label}} · {{.Label}}{{end}}</li>{{end}}
     </ul>
